@@ -115,6 +115,34 @@
     .p-life .money { font: 700 13px Inter, Arial, sans-serif; color: #ffd23f; margin-top: 4px; }
     @media (max-height: 520px) { .p-life { top: 146px; width: 170px; } }
     .pick-city { min-height: 64px; } .pick-city[disabled] { opacity: .45; cursor: not-allowed; }
+    #insidebtn { position: fixed; right: 14px; top: 282px; z-index: 6; max-width: 180px; text-align: left; background: rgba(5,7,12,.82); color: #fff; border: 1px solid rgba(255,255,255,.22); border-radius: 12px; padding: 8px 12px; font: 700 13px var(--font-body); cursor: pointer; }
+    #insidebtn[hidden], #interior[hidden] { display: none; }
+    #interior { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0,0,0,.55); padding: 16px; }
+    #interior .in-card { width: min(420px, 100%); max-height: 86vh; overflow: auto; background: #12151c; color: #f4f1ea; border: 1px solid rgba(255,255,255,.14); border-radius: 18px; padding: 18px 18px 14px; font: 15px/1.45 var(--font-body); }
+    #interior .in-scene { font-size: 54px; text-align: center; padding: 14px 0; border-radius: 14px; background: radial-gradient(circle at 50% 40%, #3a2a14, #12151c 75%); }
+    #interior h3 { margin: 12px 0 4px; font: 800 19px var(--font-body); }
+    #interior h4 { margin: 12px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #ffb347; }
+    #interior ul { margin: 0; padding-left: 18px; } #interior li { margin: 3px 0; }
+    #interior .in-h { margin: 0; color: #b9c0cc; font-size: 13px; } #interior .in-me { background: rgba(255,90,31,.14); border-radius: 10px; padding: 8px 10px; }
+    #interior .in-close { margin-top: 12px; width: 100%; background: #ff5a1f; color: #fff; border: 0; border-radius: 10px; padding: 10px; font: 700 14px var(--font-body); cursor: pointer; }
+    #interior .in-pio { color: #ffd23f; font-size: 13px; }
+    #nowplaying { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center; gap: 10px; max-width: min(360px, calc(100vw - 24px)); padding: 8px 14px 8px 10px; border-radius: 14px; background: rgba(15, 17, 24, .72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, .14); color: #fff; font: 13px/1.25 system-ui, sans-serif; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+    #nowplaying[hidden] { display: none; }
+    #nowplaying .np-ic { font-size: 20px; animation: npBeat 0.9s ease-in-out infinite; }
+    #nowplaying .np-tx { display: flex; flex-direction: column; min-width: 0; }
+    #nowplaying b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #nowplaying small { opacity: .75; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #nowplaying.np-in { animation: npIn .5s ease-out; }
+    @keyframes npIn { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes npBeat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+    @media (prefers-reduced-motion: reduce) { #nowplaying .np-ic, #nowplaying.np-in { animation: none; } }
+    #roombar { position: fixed; left: 50%; transform: translateX(-50%); top: max(10px, env(safe-area-inset-top)); z-index: 7; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 32px); background: rgba(5,7,12,.86); color: #fff; border: 1px solid rgba(255,210,63,.45); border-radius: 14px; padding: 7px 10px; font: 700 13px var(--font-body); }
+    #roombar[hidden], #piobadge[hidden] { display: none; }
+    #roombar .rb-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+    #roombar button { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.22); border-radius: 10px; padding: 5px 9px; font: 700 12px var(--font-body); cursor: pointer; }
+    #piobadge { position: fixed; right: 14px; top: 246px; z-index: 6; background: rgba(5,7,12,.82); color: #ffd23f; border: 1px solid rgba(255,210,63,.45); border-radius: 12px; padding: 5px 10px; font: 700 12px var(--font-body); }
+    body.in-room .hud .p-heat, body.in-room .hud .p-score, body.in-room #minimap, body.in-room .hud .p-car, body.in-room .hud .p-speed { display: none; }
+    @media (max-width: 640px) { #insidebtn { top: auto; bottom: 214px; right: 10px; } #piobadge { top: auto; bottom: 256px; right: 10px; } #roombar { top: max(8px, env(safe-area-inset-top)); flex-wrap: nowrap; gap: 5px; padding: 6px 8px; font-size: 12px; } #roombar .rb-t { max-width: 38vw; } #roombar button { padding: 5px 7px; font-size: 11px; white-space: nowrap; } body.in-room #insidebtn, body.in-room #piobadge { display: none; } }
   </style>
 </head>
 <body>
@@ -122,7 +150,7 @@
 
   <div class="hud" aria-hidden="true">
     <div class="panel p-heat"><div class="lbl">Recherché</div><div class="chev" id="h-heat"></div><span id="h-status">Calme</span></div>
-    <div class="top-btns"><button type="button" onclick="history.length > 1 ? history.back() : location.href = 'index.html'" aria-label="Retour à la page précédente">← Retour</button><button type="button" id="pausebtn">Pause</button><button type="button" id="mute" aria-pressed="false">Son</button><button type="button" id="cambtn">Caméra</button><button type="button" id="relbtn" class="walk-only">👥 Relations</button></div>
+    <div class="top-btns"><button type="button" onclick="history.length > 1 ? history.back() : location.href = 'index.html'" aria-label="Retour à la page précédente">← Retour</button><button type="button" id="pausebtn">Pause</button><button type="button" id="mute" aria-pressed="false">Son</button><button type="button" id="radiobtn" aria-pressed="true">🎵 Musique</button><button type="button" id="cambtn">Caméra</button><button type="button" id="relbtn" class="walk-only">👥 Relations</button></div>
     <div class="panel p-life walk-only"><div id="h-clock" class="clock">06:15</div><div class="lbl">Énergie <span id="h-energy-n">100 %</span></div><div class="bar"><i id="h-energy"></i></div><div class="lbl">Faim <span id="h-faim-n" class="n">20 %</span></div><div class="bar"><i id="h-faim"></i></div><div id="h-money" class="money">💰 0 e-makuta</div><div class="life-btns"><button type="button" id="mebtn">🧍 Moi</button><button type="button" id="planbtn">📋 Consignes</button><button type="button" id="speedbtn" title="Aperçu : accélère l'horloge du jeu">⏩ ×1</button></div></div>
     <div class="panel evade" id="h-evade" hidden><span></span><div class="bar"><i></i></div></div>
     <div class="panel p-score"><div class="lbl">Score</div><b id="h-score">0</b><div class="lbl">Prime en jeu</div><b class="bounty" id="h-bounty">0</b></div>
@@ -133,6 +161,12 @@
     <div class="panel p-speed"><b id="h-speed">0</b><span class="lbl">km/h</span></div>
     <div class="rotate">Tourne ton téléphone pour mieux voir</div>
   </div>
+
+  <button type="button" id="insidebtn" hidden>👁️ Intérieur</button>
+  <div id="piobadge" hidden>🏅 Pionnier</div>
+  <div id="nowplaying" role="status" aria-live="polite" hidden></div>
+  <div id="roombar" role="region" aria-label="À l'intérieur du lieu" hidden><span class="rb-t">Intérieur</span><button type="button" id="rb-who">📋 Qui est là</button><button type="button" id="rb-out">🚪 Vue de la rue</button></div>
+  <div id="interior" role="dialog" aria-modal="true" aria-label="À l'intérieur du lieu" hidden><div class="in-card"><div class="in-body"></div><button type="button" class="in-close">Fermer</button></div></div>
 
   <div class="touch" aria-hidden="true">
     <div class="grp"><button data-touch="left" class="big">◀</button><button data-touch="right" class="big">▶</button></div>
@@ -152,7 +186,7 @@
       </div>
       <div class="row"><button class="btn btn-primary" id="go" type="button">Commencer la visite</button></div>
       <p style="margin-top:16px;font-size:13px" hidden>Record : <b id="best">0</b></p>
-      <p style="margin-top:6px;font-size:11px;opacity:.7">Quartier : la Gombe, Kinshasa. Carte © les contributeurs d'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap</a> (ODbL), via Overture Maps.</p>
+      <p style="margin-top:6px;font-size:11px;opacity:.7">Quartier : la Gombe, Kinshasa. Carte © les contributeurs d'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap</a> (ODbL), via Overture Maps. Emplacement et type des commerces : <a href="https://overturemaps.org" target="_blank" rel="noopener" style="color:inherit">Overture Maps</a> (CDLA Permissive 2.0) ; leurs noms sont inventés.</p>
     </div>
   </section>
 
@@ -195,15 +229,26 @@
     .bureau-msg{min-height:1.4em;color:#7dff8a;font-size:14px}
   </style>
   <script>window.TWOLIFE_WALK = true; document.body.classList.add("walk");</script>
-  <script src="assets/cars.js"></script>
+  <script src="assets/cars.js?v=81"></script>
   <script>if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("is-touch");</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/meshopt_decoder.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-  <script src="assets/kinshasa.js"></script>
-  <script src="assets/game.js"></script>
-  <script src="assets/cars3d.js"></script>
-  <script src="assets/game3d.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/GammaCorrectionShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+  <script src="assets/kinshasa.js?v=81"></script>
+  <script src="assets/lieux-kinshasa.js?v=81"></script>
+  <script src="assets/musique/playlist.js?v=81"></script>
+  <script src="assets/game.js?v=81"></script>
+  <script src="assets/cars3d.js?v=81"></script>
+  <script src="assets/game3d.js?v=81"></script>
+  <script type="module" src="assets/bandeau.js"></script>
 </body>
 </html>
