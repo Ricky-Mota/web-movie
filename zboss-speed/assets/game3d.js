@@ -163,22 +163,43 @@
   const earthTex = canvasTex(256, 256, (c, w, h) => noise(c, w, h, "#9a4f2e", .12, 9000), true);
   earthTex.repeat.set(60, 60);
   const lotTex = canvasTex(256, 256, (c, w, h) => { noise(c, w, h, "#8e5236", .1, 7000); c.strokeStyle = "rgba(220,210,190,.6)"; c.lineWidth = 10; c.strokeRect(4, 4, w - 8, h - 8); }, false);
-  const wallTex = (cols, rows) => canvasTex(128, 128, (c, w, h) => {
+  // 01/12 : façades plus réalistes — enduit taché, encadrements, appuis, grilles de fenêtres (Kinshasa), coulures
+  const wallTex = (cols, rows) => canvasTex(256, 256, (c, w, h) => {
     c.fillStyle = "#ffffff"; c.fillRect(0, 0, w, h);
-    c.fillStyle = "rgba(0,0,0,.06)"; for (let y = 0; y < h; y += 4) c.fillRect(0, y, w, 1);
+    for (let k = 0; k < 2600; k++) { c.fillStyle = `rgba(${Math.random() < .5 ? "255,255,255" : "60,45,35"},${Math.random() * .07})`; c.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 3); }
+    c.fillStyle = "rgba(0,0,0,.08)"; c.fillRect(0, 0, w, 7);                 // corniche (ombre sous la dalle)
+    c.fillStyle = "rgba(255,255,255,.35)"; c.fillRect(0, 7, w, 2);
+    c.fillStyle = "rgba(70,50,35,.10)"; c.fillRect(0, h - 10, w, 10);        // bas de mur plus sale
     const cw = w / cols, rh = h / rows;
-    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { c.fillStyle = "#3b4352"; c.fillRect(i * cw + cw * .25, j * rh + rh * .28, cw * .5, rh * .45); }
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const x = i * cw + cw * .24, y = j * rh + rh * .26, ww = cw * .52, hh = rh * .46;
+      for (let k = 0; k < 7; k++) { c.fillStyle = `rgba(80,60,45,${.05 + Math.random() * .05})`; c.fillRect(x + Math.random() * ww, y + hh + 6, 2 + Math.random() * 3, 10 + Math.random() * 40); }   // coulures sous l'appui
+      c.fillStyle = "rgba(255,255,255,.9)"; c.fillRect(x - 5, y - 5, ww + 10, hh + 10);   // encadrement
+      const g = c.createLinearGradient(x, y, x + ww, y + hh); g.addColorStop(0, "#5d7186"); g.addColorStop(.5, "#2c3644"); g.addColorStop(1, "#3c4a5a");
+      c.fillStyle = g; c.fillRect(x, y, ww, hh);                                            // vitre (reflet du ciel)
+      c.fillStyle = "rgba(255,255,255,.18)"; c.beginPath(); c.moveTo(x, y + hh * .7); c.lineTo(x + ww * .45, y); c.lineTo(x + ww * .65, y); c.lineTo(x, y + hh); c.fill();
+      c.fillStyle = "#2a2a2e"; c.fillRect(x + ww / 2 - 1.5, y, 3, hh);                     // montant
+      c.fillStyle = "rgba(25,25,28,.75)"; for (let b = x + 7; b < x + ww; b += 9) c.fillRect(b, y, 2, hh);   // grille de sécurité
+      c.fillRect(x, y + hh * .5, ww, 2);
+      c.fillStyle = "rgba(0,0,0,.28)"; c.fillRect(x - 7, y + hh + 5, ww + 14, 4);          // ombre de l'appui
+      c.fillStyle = "#f2efe9"; c.fillRect(x - 7, y + hh + 1, ww + 14, 5);                  // appui
+    }
   });
-  const wallEm = (cols, rows, p) => canvasTex(128, 128, (c, w, h) => {
+  const wallEm = (cols, rows, p) => canvasTex(256, 256, (c, w, h) => {
     c.fillStyle = "#000"; c.fillRect(0, 0, w, h); const cw = w / cols, rh = h / rows;
-    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) if (Math.random() < p) { c.fillStyle = Math.random() < .7 ? "#ffcf86" : "#bfe2ff"; c.fillRect(i * cw + cw * .25, j * rh + rh * .28, cw * .5, rh * .45); }
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) if (Math.random() < p) { c.fillStyle = Math.random() < .7 ? "#ffcf86" : "#bfe2ff"; c.fillRect(i * cw + cw * .24, j * rh + rh * .26, cw * .52, rh * .46); }
   });
-  const towerTex = canvasTex(128, 256, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, "#9fb4c8"); g.addColorStop(1, "#c9d6e2"); c.fillStyle = g; c.fillRect(0, 0, w, h);
-    c.fillStyle = "rgba(20,30,45,.55)"; for (let y = 0; y < h; y += 8) c.fillRect(0, y, w, 5);
-    c.fillStyle = "rgba(255,255,255,.35)"; for (let x = 0; x < w; x += 16) c.fillRect(x, 0, 2, h);
+  const towerTex = canvasTex(256, 512, (c, w, h) => {   // mur-rideau : vitrage teinté, allèges, meneaux
+    const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#a9bccd"); g.addColorStop(.5, "#d3dee8"); g.addColorStop(1, "#9eb1c3"); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 16) {
+      const gl = c.createLinearGradient(0, y, 0, y + 11); gl.addColorStop(0, "rgba(25,40,58,.72)"); gl.addColorStop(1, "rgba(45,65,85,.5)");
+      c.fillStyle = gl; c.fillRect(0, y, w, 11);
+      c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(0, y + 11, w, 1);
+      for (let x = 0; x < w; x += 32) if (Math.random() < .25) { c.fillStyle = `rgba(230,225,210,${.15 + Math.random() * .25})`; c.fillRect(x + 2, y, 14 + Math.random() * 14, 11); }  // stores baissés
+    }
+    c.fillStyle = "rgba(235,240,245,.55)"; for (let x = 0; x < w; x += 32) c.fillRect(x, 0, 3, h);
   });
-  const towerEm = canvasTex(128, 256, (c, w, h) => { c.fillStyle = "#000"; c.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 16) if (Math.random() < .3) { c.fillStyle = "#ffd7a0"; c.fillRect(x + 2, y, 13, 5); } });
+  const towerEm = canvasTex(256, 512, (c, w, h) => { c.fillStyle = "#000"; c.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 32) if (Math.random() < .3) { c.fillStyle = Math.random() < .8 ? "#ffd7a0" : "#cfe6ff"; c.fillRect(x + 4, y, 26, 11); } });
   const lotTex2 = canvasTex(128, 128, (c, w, h) => { noise(c, w, h, "#b9a48e", .1, 2500); c.fillStyle = "rgba(0,0,0,.12)"; for (let y = 0; y < h; y += 32) c.fillRect(0, y, w, 2); }, true);
   const asphaltTex = canvasTex(128, 128, (c, w, h) => noise(c, w, h, "#2c2b30", .08, 2500), true);
   const wallTex2 = wallTex(2, 1); wallTex2.wrapS = wallTex2.wrapT = THREE.RepeatWrapping;
@@ -291,7 +312,7 @@
   const PAINT = ["#e9c46a", "#f4a261", "#e76f51", "#2a9d8f", "#8ab17d", "#e5989b", "#ffd166", "#06d6a0", "#73a5c6", "#f1faee", "#cdb4db", "#d4a373"];
   const ROOF = ["#7c4a32", "#8a8580", "#6b3e2a", "#9a6a4a", "#5d5a55"];
   const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, .5, 0);
-  const towers = [], boards = [], palms = [];
+  const towers = [], boards = [], palms = [], BLDM = [];
   {
     const TILE = 400, tiles = new Map(), col = new THREE.Color();
     const T = (tw, key) => { let t = tiles.get(key); if (!t) tiles.set(key, t = { tower: { p: [], n: [], u: [], c: [] }, house: { p: [], n: [], u: [], c: [] } }); return tw ? t.tower : t.house; };
@@ -326,6 +347,13 @@
     });
     const hMat = new THREE.MeshStandardMaterial({ map: wallTex2, emissiveMap: wallEm2, emissive: new THREE.Color("#ffffff"), emissiveIntensity: .9, roughness: .9, vertexColors: true });
     const tMat = new THREE.MeshStandardMaterial({ map: towerTex, emissiveMap: towerEm, emissive: new THREE.Color("#ffffff"), emissiveIntensity: .8, roughness: .25, metalness: .55, vertexColors: true });
+    // occlusion au pied des murs (les façades « se posent » sur le trottoir) + léger dégradé vers le haut
+    const groundAO = m => { m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vBH;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBH = position.y;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBH;").replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= mix(.55, 1.0, smoothstep(0.0, 2.6, vBH)) * mix(1.0, 1.06, smoothstep(6.0, 40.0, vBH));");
+    }; m.customProgramCacheKey = () => "groundAO"; };
+    if (!window.ZBOSS_NOAO) { groundAO(hMat); groundAO(tMat); }
+    BLDM.push([hMat, .9], [tMat, .8]);
     tiles.forEach(t => [[t.house, hMat], [t.tower, tMat]].forEach(([d, mat]) => {
       if (!d.p.length) return;
       const g = new THREE.BufferGeometry();
@@ -470,6 +498,7 @@
     stars.material.opacity = Math.max(0, 1 - dayF * 2.5) * .9;
     renderer.toneMappingExposure = .95 + .1 * dayF - .17 * noon;   // midi : on évite les murs blancs « brûlés »
     if (bloom) { bloom.strength = .12 + .55 * (1 - dayF); bloom.threshold = .98 - .2 * (1 - dayF); }
+    for (const [m, k] of BLDM) m.emissiveIntensity = k * (.06 + .94 * Math.min(1, (1 - dayF) * 1.4));   // fenêtres allumées surtout le soir
     if (grade) { const u = grade.uniforms; u.warm.value = .02 + .04 * dayF; u.vig.value = .26 + .04 * (1 - dayF); u.lift.value = .012 + .025 * (1 - dayF); u.sat.value = 1.14 - .08 * (1 - dayF); }
     const night = 1 - dayF;
     lampHeadMat.color.copy(tmpC.set("#9aa0aa")).lerp(new THREE.Color("#fff2c8"), night);
