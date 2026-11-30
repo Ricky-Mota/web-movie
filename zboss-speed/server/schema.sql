@@ -466,3 +466,13 @@ CREATE TABLE IF NOT EXISTS dettes (
   motif TEXT,
   le INTEGER NOT NULL
 );
+
+-- 30/11 : trois parcours d'inscription (individuel, PME, grande entreprise)
+CREATE TABLE IF NOT EXISTS comptes_type (compte_id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('individuel', 'pme', 'grande')), le INTEGER NOT NULL);
+-- entreprise créée à l'inscription : nombre minimum d'employés (3 pour une PME, 10 pour une grande)
+CREATE TABLE IF NOT EXISTS entreprises_taille (entreprise_id TEXT PRIMARY KEY, taille TEXT NOT NULL, employes_min INTEGER NOT NULL);
+-- employés créés par le jeu : journée de travail payée une fois par jour, salaires dus si la caisse et le patron sont à sec
+CREATE TABLE IF NOT EXISTS paie_employes (personnage_id TEXT PRIMARY KEY, entreprise_id TEXT NOT NULL, dernier_jour TEXT, du INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_paie_employes_ent ON paie_employes(entreprise_id);
+-- réussite hybride : une candidature par entreprise et par jour (le même tirage toute la journée)
+CREATE TABLE IF NOT EXISTS candidatures_emploi (personnage_id TEXT NOT NULL, entreprise_id TEXT NOT NULL, jour TEXT NOT NULL, ok INTEGER NOT NULL, score REAL NOT NULL, PRIMARY KEY (personnage_id, entreprise_id, jour));

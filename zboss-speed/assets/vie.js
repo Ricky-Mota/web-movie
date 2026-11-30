@@ -14,6 +14,7 @@ import {
   protestChance, protestText, PROTEST_REP,
   CAMPAIGN_MAX_DAYS, ambassadorFee, cannotHireAmbassador, LEAGUE_NAME, NPC_CLUBS, CLUB_MIN_AGE, CLUB_MAX_AGE, MATCH_GATE, clubStrength, playMatch, pairClubs, standings, scorersText, cannotRecruit, CLUB_CONTRACT_DAYS,
   attemptTransaction, EMERGENCY_CARE, debtWithheld, recoveryPlan,
+  publicHousing, COMPANY_TYPES as CT_ALL,
 } from "../server/src/life.js";
 import { launchDemo } from "./lancement-demo.js";
 
@@ -361,6 +362,14 @@ const demo = {
         origine: { classe: classOfWealth(gift), adulte: 0, maturite: 100, arrive_le: now }, flux: { recu: gift },
       };
       if (inv) launchDemo.addInvestor(d.pseudo, d.email, offer.id);
+      // logement public attribué par le serveur selon le budget de départ (30/11)
+      const H = publicHousing(d.origine.classe, r); d.perso.quartier = H.quartier;
+      this.move(d, "🏠", `Le serveur t'attribue un logement public à ${H.quartier} : loyer social ${fmtMakuta(H.loyer)} par semaine, première semaine offerte.`);
+      if (offer.employes) {   // PME (3 employés) ou grande entreprise (10) : de vrais personnages, chacun logé et payé par ta caisse
+        const t = CT_ALL.find(x => x.id === offer.secteur) || CT_ALL[0], noms = [];
+        for (let i = 0; i < offer.employes; i++) { const w = newIdentity(r), h2 = publicHousing(r() < .6 ? "pauvre" : "modeste", r); noms.push(`${w.firstName} ${w.lastName} (${h2.quartier})`); }
+        this.move(d, "🏪", `${offer.id === "grand" ? "Groupe" : "Ets"} ${who.lastName} · ${t.nom} ouvre avec ${offer.employes} employés : ${noms.join(", ")}. Chacun a son logement, ses besoins, et vit de son salaire (${fmtMakuta(t.salaire)} par jour).`);
+      }
       store.set(LS_DEMO, d); store.set(LS_TOKEN, "demo");
       return { token: "demo", ...this.view(d), naissance: true };
     }

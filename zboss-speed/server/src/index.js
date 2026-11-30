@@ -16,6 +16,7 @@ import {
   CAMPAIGN_MAX_DAYS, ambassadorFee, cannotHireAmbassador, LEAGUE_NAME, NPC_CLUBS, CLUB_MIN_AGE, CLUB_MAX_AGE, MATCH_GATE, clubStrength, playMatch, pairClubs, standings, seasonKey, scorersText, cannotRecruit, CLUB_CONTRACT_DAYS, cannotAddLogo, LOGOS_MAX_SHOWN,
   thoughtFacts, thoughtFallback, thoughtPrompt, cleanThought, THOUGHT_MODEL,
   TRAFFIC_TICKETS, trafficTicket, permitStatus, CLOCK, prelaunchBlocked, ownVehicle, opportunities, BIKE_ENERGY,
+  kindOfOffer, publicHousing, opportunity, hybridSuccess, eduLevel,
 } from "./life.js";
 import { sendPush, newVapidKeys } from "./webpush.js";
 import { payConfigured, startDeposit, startPayout, readNotice } from "./paiement.js";
@@ -60,6 +61,7 @@ const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
 const uid = () => crypto.randomUUID();
 const seedOf = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const strSeed = t => { let x = 2166136261; for (let i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619); return x >>> 0; };
 
 async function hashPassword(pass, saltHex) {
   const salt = saltHex ? Uint8Array.from(saltHex.match(/../g).map(h => parseInt(h, 16))) : crypto.getRandomValues(new Uint8Array(16));
@@ -135,8 +137,77 @@ async function birth(db, compteId, now, offer, fondateur = false) {
     ...talents.map(t => db.prepare(`INSERT INTO talents_personnage (personnage_id, talent_id, niveau, decouvert, decouvert_par, decouvert_le) VALUES (?, ?, ?, ?, ?, ?)`)
       .bind(id, t.talent, t.level, parent ? 1 : 0, parent ? "formule parent" : null, parent ? now : null)),
   ];
+  // logement public de départ (30/11) : tout personnage qui arrive adulte reçoit un logement selon son budget ; le bébé vit chez sa famille
+  if (offer && offer.age || adultEntry) {
+    const H = publicHousing(classe, r);
+    stmts.push(db.prepare(`INSERT OR IGNORE INTO logements (personnage_id, statut, quartier, loyer, paye_jusqu, depuis) VALUES (?, 'public', ?, ?, ?, ?)`).bind(id, H.quartier, H.loyer, now + 7 * DAY, now),
+      db.prepare(`UPDATE personnages SET quartier = ? WHERE id = ?`).bind(H.quartier, id));
+  }
+  stmts.push(db.prepare(`INSERT OR IGNORE INTO comptes_type (compte_id, type, le) VALUES (?, ?, ?)`).bind(compteId, offer ? kindOfOffer(offer.id) : "individuel", now));
   await db.batch(stmts);
+  if (offer && offer.employes) await foundCompany(db, id, who.lastName, offer, r, now);
   return id;
+}
+
+// ---- PME / grande entreprise (30/11) : l'entreprise ouvre avec ses employés, de vrais personnages gérés par le jeu.
+// Chacun reçoit un logement public, une semaine de salaire d'avance, ses jauges (faim, santé, moral) et vit de sa paie.
+async function foundCompany(db, ownerId, ownerName, offer, r, now) {
+  const t = COMPANY_TYPES.find(x => x.id === offer.secteur) || COMPANY_TYPES[0], eid = uid();
+  const nom = (offer.id === "grand" ? "Groupe " : "Ets ") + ownerName + " · " + t.nom;
+  const H0 = publicHousing("moyenne", r);
+  const stmts = [
+    db.prepare(`UPDATE personnages SET makuta = makuta - ? WHERE id = ? AND makuta >= ?`).bind(t.prix, ownerId, t.prix), GUARD(db),
+    db.prepare(`INSERT INTO entreprises (id, nom, type, proprietaire_id, ville_id, local, capital, cree_le, maj_le) VALUES (?, ?, ?, ?, 'kinshasa', ?, ?, ?, ?)`).bind(eid, nom, t.id, ownerId, H0.quartier, t.prix, now, now),
+    db.prepare(`INSERT INTO entreprises_taille (entreprise_id, taille, employes_min) VALUES (?, ?, ?)`).bind(eid, offer.id === "grand" ? "grande" : "pme", offer.employes),
+    db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, ?, NULL, ?, ?, ?)`).bind(uid(), ownerId, t.prix, "ouverture de " + nom, now),
+  ];
+  for (let i = 0; i < offer.employes; i++) {
+    const w = newIdentity(r), pid = uid(), age = 19 + Math.floor(r() * 22), d = drawRole(r), H = publicHousing(r() < .6 ? "pauvre" : "modeste", r);
+    const avance = t.salaire * 7;
+    stmts.push(
+      db.prepare(`INSERT INTO personnages (id, compte_id, ville_id, prenom, nom, sexe, quartier, apparence, ne_le, maj_le, makuta, pere_nom, mere_nom) VALUES (?, NULL, 'kinshasa', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(pid, w.firstName, w.lastName, w.sex, H.quartier, w.look, now - birthShiftMs(age + .01), now, avance, w.father, w.mother),
+      db.prepare(`INSERT INTO origines (personnage_id, classe, adulte, maturite, arrive_le, caractere, role, camp) VALUES (?, ?, 1, 100, ?, ?, ?, ?)`).bind(pid, "pauvre", now, d.caractere, d.role, d.camp),
+      db.prepare(`INSERT INTO logements (personnage_id, statut, quartier, loyer, paye_jusqu, depuis) VALUES (?, 'public', ?, ?, ?, ?)`).bind(pid, H.quartier, H.loyer, now + 7 * DAY, now),
+      db.prepare(`INSERT INTO emplois (id, personnage_id, metier_id, entreprise_id, poste, salaire, depuis) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(uid(), pid, t.job, eid, t.poste, t.salaire, now),
+      db.prepare(`INSERT INTO paie_employes (personnage_id, entreprise_id) VALUES (?, ?)`).bind(pid, eid),
+      db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, NULL, ?, ?, ?, ?)`).bind(uid(), pid, avance, "avance d'une semaine de salaire", now),
+    );
+  }
+  await db.batch(stmts);
+  return eid;
+}
+
+// ---- journée des employés créés par le jeu : travail, paie par l'entreprise (caisse, sinon le patron), loyer et train de vie
+async function staffDay(db, now) {
+  const jour = dayKey(now);
+  const { results } = await db.prepare(`SELECT pe.personnage_id AS pid, pe.entreprise_id AS eid, pe.du, e.proprietaire_id AS boss, e.type, m.salaire
+      FROM paie_employes pe JOIN entreprises e ON e.id = pe.entreprise_id JOIN personnages p ON p.id = pe.personnage_id
+      JOIN emplois m ON m.personnage_id = pe.personnage_id AND m.entreprise_id = pe.entreprise_id AND m.fin IS NULL
+      WHERE p.mort_le IS NULL AND p.prison_jusqu IS NULL AND (pe.dernier_jour IS NULL OR pe.dernier_jour != ?) LIMIT 300`).bind(jour).all();
+  for (const w of results) {
+    try {
+      const claim = await db.prepare(`UPDATE paie_employes SET dernier_jour = ? WHERE personnage_id = ? AND (dernier_jour IS NULL OR dernier_jour != ?)`).bind(jour, w.pid, jour).run();
+      if (!claim.meta || !claim.meta.changes) continue;
+      const due = w.salaire + w.du, M = (ic, t) => db.prepare(`INSERT INTO mouvements (id, personnage_id, icone, texte, par_consigne, le) VALUES (?, ?, ?, ?, 0, ?)`).bind(uid(), w.pid, ic, t, now);
+      // la journée rapporte à l'entreprise (vente de biens ou de services), puis l'entreprise paie
+      await db.prepare(`UPDATE entreprises SET caisse = caisse + ? WHERE id = ?`).bind(Math.round(w.salaire * EMPLOYEE_YIELD), w.eid).run();
+      const fromTill = await db.prepare(`UPDATE entreprises SET caisse = caisse - ? WHERE id = ? AND caisse >= ?`).bind(due, w.eid, due).run();
+      let payer = fromTill.meta && fromTill.meta.changes ? "caisse" : null;
+      if (!payer) { const fromBoss = await db.prepare(`UPDATE personnages SET makuta = makuta - ? WHERE id = ? AND makuta >= ?`).bind(due, w.boss, due).run(); if (fromBoss.meta && fromBoss.meta.changes) payer = "patron"; }
+      if (payer) await db.batch([
+        db.prepare(`UPDATE personnages SET makuta = makuta + ?, energie = MAX(0, energie - 15) WHERE id = ?`).bind(due, w.pid),
+        db.prepare(`UPDATE paie_employes SET du = 0 WHERE personnage_id = ?`).bind(w.pid),
+        db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, ?, ?, ?, ?, ?)`).bind(uid(), payer === "patron" ? w.boss : null, w.pid, due, "salaire du jour" + (w.du ? " + arriérés" : ""), now),
+        M("💼", `Journée de travail payée : ${fmtMakuta(due)}.`)]);
+      else await db.batch([
+        db.prepare(`UPDATE paie_employes SET du = du + ? WHERE personnage_id = ?`).bind(w.salaire, w.pid),
+        db.prepare(`UPDATE personnages SET bonheur = MAX(0, bonheur - 10) WHERE id = ?`).bind(w.pid),
+        M("😠", `Salaire non payé aujourd'hui : l'entreprise et le patron n'ont plus d'argent (${fmtMakuta(w.du + w.salaire)} dus).`)]);
+      await collectRent(db, w.pid, now);
+      await dailyLiving(db, w.pid, now);
+    } catch (e) { console.error(e); }
+  }
 }
 
 // famille : les parents joueurs remplacent les parents du jeu ; la maison est celle du parent joueur
@@ -564,7 +635,7 @@ async function loadCharacter(db, id) {
       WHERE e.en_vente IS NOT NULL AND e.proprietaire_id != ? ORDER BY e.en_vente LIMIT 30`).bind(id).all();
   const places = `CASE e.type ${COMPANY_TYPES.map(t => `WHEN '${t.id}' THEN ${t.places}`).join(" ")} ELSE 0 END`;
   const { results: offres } = await db.prepare(`SELECT e.id, e.nom, e.type, e.local AS quartier, p.prenom || ' ' || p.nom AS proprietaire FROM entreprises e JOIN personnages p ON p.id = e.proprietaire_id
-      WHERE e.proprietaire_id != ? AND (SELECT COUNT(*) FROM emplois m WHERE m.entreprise_id = e.id AND m.fin IS NULL) < ${places} ORDER BY RANDOM() LIMIT 12`).bind(id).all();
+      WHERE e.proprietaire_id != ? AND (SELECT COUNT(*) FROM emplois m WHERE m.entreprise_id = e.id AND m.fin IS NULL) < MAX(${places}, COALESCE((SELECT employes_min + 3 FROM entreprises_taille z WHERE z.entreprise_id = e.id), 0)) ORDER BY RANDOM() LIMIT 12`).bind(id).all();
   const boss = job && job.entreprise_id ? await db.prepare(`SELECT id, nom, type, caisse, maj_le, cree_le, proprietaire_id FROM entreprises WHERE id = ?`).bind(job.entreprise_id).first() : null;
   const { results: comptes } = await db.prepare(`SELECT banque_id AS banque, solde, maj_le FROM comptes_banque WHERE personnage_id = ?`).bind(id).all();
   const cand = await db.prepare(`SELECT poste FROM candidatures WHERE personnage_id = ?`).bind(id).first();
@@ -899,7 +970,7 @@ async function supportFamily(db, pid, now, env = null) {
 
 // loyer : prélevé à chaque visite pour les semaines dues ; impayé = expulsion
 async function collectRent(db, pid, now) {
-  const L = await db.prepare(`SELECT * FROM logements WHERE personnage_id = ? AND statut = 'loue'`).bind(pid).first();
+  const L = await db.prepare(`SELECT * FROM logements WHERE personnage_id = ? AND statut IN ('loue', 'public')`).bind(pid).first();
   if (!L) return;
   const weeks = rentDue(L.paye_jusqu, now); if (!weeks) return;
   const p = await db.prepare(`SELECT makuta, prenom FROM personnages WHERE id = ?`).bind(pid).first(), due = weeks * L.loyer;
@@ -1085,6 +1156,7 @@ const worker = {
     try { await morningPush(env, now); } catch (e) { console.error(e); }
     try { await dailyPublic(db, now); } catch (e) { console.error(e); }
     try { await dailyFootball(db, now); } catch (e) { console.error(e); }
+    try { await staffDay(db, now); } catch (e) { console.error(e); }   // employés des PME et grandes entreprises
     // train de vie : les adultes qui n'ont pas encore dépensé aujourd'hui (200 par passage, toutes les 15 minutes)
     try {
       const { results: adults } = await db.prepare(`SELECT p.id FROM personnages p LEFT JOIN train_de_vie t ON t.personnage_id = p.id WHERE p.mort_le IS NULL AND p.compte_id IS NOT NULL AND p.ne_le <= ? AND (t.dernier_jour IS NULL OR t.dernier_jour != ?) LIMIT 200`)
@@ -1717,7 +1789,7 @@ const worker = {
         return json(h, 200, view(compte, await loadCharacter(db, p.id), now));
       }
       if (url.pathname === "/api/logement/quitter" && req.method === "POST") {
-        await db.prepare(`DELETE FROM logements WHERE personnage_id = ? AND statut = 'loue'`).bind(p.id).run();
+        await db.prepare(`DELETE FROM logements WHERE personnage_id = ? AND statut IN ('loue', 'public')`).bind(p.id).run();
         return json(h, 200, view(compte, await loadCharacter(db, p.id), now));
       }
       // ---- marché aux annonces entre joueurs
@@ -1863,8 +1935,21 @@ const worker = {
         if (e.proprietaire_id === p.id) return fail(h, 409, "Tu es le patron de cette entreprise.");
         if (ageYears(p.ne_le, now) < 18) return fail(h, 409, "Il faut avoir 18 ans pour travailler dans une entreprise.");
         const n = await db.prepare(`SELECT COUNT(*) AS n FROM emplois WHERE entreprise_id = ? AND fin IS NULL`).bind(e.id).first();
-        if (n.n >= t.places) return fail(h, 409, "Plus de place dans cette entreprise.");
+        const sz = await db.prepare(`SELECT employes_min FROM entreprises_taille WHERE entreprise_id = ?`).bind(e.id).first();
+        if (n.n >= Math.max(t.places, sz ? sz.employes_min + 3 : 0)) return fail(h, 409, "Plus de place dans cette entreprise.");   // PME et grandes entreprises : 3 places de plus pour les joueurs
         const look = tenueBlocks(companyJob(e), ch.train ? ch.train.tenue : null); if (look) return fail(h, 409, look);
+        // réussite hybride (30/11) : 50 % hasard du serveur + 50 % consignes du jour, multiplié par les atouts du personnage.
+        // Un seul tirage par entreprise et par jour : recliquer ne change rien, on retente demain.
+        const jour = dayKey(now), deja = await db.prepare(`SELECT ok, score FROM candidatures_emploi WHERE personnage_id = ? AND entreprise_id = ? AND jour = ?`).bind(p.id, e.id, jour).first();
+        let verdict = deja;
+        if (!verdict) {
+          const objs = (ch.inv || []).map(x => x.objet_id), nc = await db.prepare(`SELECT COUNT(*) AS n FROM consignes WHERE personnage_id = ? AND jour = ?`).bind(p.id, jour).first();
+          const opp = opportunity({ tenue: ch.train ? ch.train.tenue : 50, reputation: ch.reputation || 0, edu: eduLevel(ch.dip || []), telephone: objs.includes("tel-simple"), smartphone: objs.some(x => x.startsWith("smartphone")) });
+          const hs = hybridSuccess(rng(strSeed(p.id + e.id + jour))(), nc ? nc.n : 0, opp.multiplicateur);
+          verdict = { ok: hs.ok ? 1 : 0, score: hs.score };
+          await db.prepare(`INSERT OR IGNORE INTO candidatures_emploi (personnage_id, entreprise_id, jour, ok, score) VALUES (?, ?, ?, ?, ?)`).bind(p.id, e.id, jour, verdict.ok, verdict.score).run();
+        }
+        if (!verdict.ok) return fail(h, 409, `${e.nom} n'a pas retenu ta candidature aujourd'hui (score ${Math.round(verdict.score * 100)} sur 50 demandés). Pour augmenter tes chances : une tenue soignée, une bonne réputation, des diplômes, un smartphone, et donner tes consignes le matin. Réessaie demain.`);
         await db.batch([
           db.prepare(`UPDATE emplois SET fin = ? WHERE personnage_id = ? AND fin IS NULL`).bind(now, p.id),
           db.prepare(`INSERT INTO emplois (id, personnage_id, metier_id, entreprise_id, poste, salaire, depuis) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(uid(), p.id, t.job, e.id, t.poste, t.salaire, now),

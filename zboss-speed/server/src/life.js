@@ -266,9 +266,47 @@ export const WITHDRAW_FEE = 0.10;          // 10 % de frais au retrait (finance 
 export const OFFERS = [
   { id: "bebe", nom: "Naissance (le jeu décide)", type: "entree", usd: BIRTH_USD, fraisAdmin: ADMIN_FEE_USD, desc: "Le jeu décide de ton arrivée : bébé dans une famille, ou jeune adulte qui doit d'abord grandir. Ta classe sociale et tes études de départ sont tirées au sort. Sur les 15 $, 5 $ font vivre le jeu et 10 $ (50 e-makuta) te sont confiés (à tes parents si tu nais bébé)." },
   { id: "parent", nom: "Naître parent", type: "entree", usd: 5000, desc: "Tu nais adulte (25 ans), tes talents sont déjà connus et tu reçois 250 e-makuta d'épargne.", age: 25, epargne: 5000 },
-  { id: "petit", nom: "Petit investisseur", type: "investissement", usd: 1500, age: 30, desc: "1 500 $ convertis en e-makuta pour acheter et créer des entreprises." },
-  { id: "grand", nom: "Grand investisseur", type: "investissement", usd: 30000, age: 35, desc: "30 000 $ convertis en e-makuta pour racheter de grandes entreprises." },
+  // 30/11 : trois parcours d'inscription. Individuel (bebe, parent), PME (petit) et Grande entreprise (grand).
+  // Une entreprise naît avec ses employés : de vrais personnages du jeu, chacun avec son logement, ses besoins et son salaire.
+  { id: "petit", nom: "PME (petite et moyenne entreprise)", type: "investissement", usd: 1500, age: 30, employes: 3, secteur: "boutique", desc: "1 500 $ convertis en e-makuta. Ton entreprise ouvre avec 3 employés créés par le jeu : chacun a son logement, ses besoins et vit de son salaire." },
+  { id: "grand", nom: "Grande entreprise", type: "investissement", usd: 30000, age: 35, employes: 10, secteur: "maquis", desc: "30 000 $ convertis en e-makuta. Ton entreprise ouvre avec 10 employés créés par le jeu : chacun a son logement, ses besoins et vit de son salaire." },
 ];
+export const ACCOUNT_KINDS = [
+  { id: "individuel", nom: "Joueur individuel", offres: ["bebe", "parent"], employes: 0 },
+  { id: "pme", nom: "PME", offres: ["petit"], employes: 3 },
+  { id: "grande", nom: "Grande entreprise", offres: ["grand"], employes: 10 },
+];
+export const kindOfOffer = id => (ACCOUNT_KINDS.find(k => k.offres.includes(id)) || ACCOUNT_KINDS[0]).id;
+
+// ---- logement public de départ : le serveur l'attribue au hasard, dans une commune qui correspond au budget de départ.
+// Loyer social = moitié du loyer de la commune, première semaine offerte. On peut ensuite louer ou acheter ailleurs.
+export const PUBLIC_RENT_RATE = .5;
+const HOUSING_BAND = { pauvre: [0, 400], modeste: [0, 400], moyenne: [350, 700], aisee: [600, 900], riche: [700, 900] };
+export function publicHousing(classe, r = Math.random) {
+  const [lo, hi] = HOUSING_BAND[classe] || HOUSING_BAND.modeste;
+  const ok = COMMUNES.filter(c => c.loyer >= lo && c.loyer <= hi), list = ok.length ? ok : COMMUNES;
+  const c = list[Math.floor(r() * list.length)];
+  return { quartier: c.nom, loyer: Math.max(1, Math.round(c.loyer * PUBLIC_RENT_RATE)), statut: "public" };
+}
+
+// ---- réussite : 50 % hasard du serveur, 50 % consignes du joueur, pondérées par les atouts du personnage
+// atouts : tenue (présence physique), comportement (réputation), études, téléphone (accès aux offres et aux réseaux)
+export function opportunity({ tenue = 50, reputation = 0, edu = "aucun", telephone = false, smartphone = false } = {}) {
+  const parts = {
+    tenue: tenue >= 70 ? .15 : tenue >= 50 ? .05 : tenue < 30 ? -.15 : 0,
+    comportement: reputation >= REP_GOOD ? .15 : reputation >= 10 ? .05 : reputation <= REP_BAD ? -.25 : 0,
+    etudes: [0, .03, .1, .2, .25][Math.max(0, eduRank(edu))] || 0,
+    telephone: smartphone ? .15 : telephone ? .07 : -.05,
+  };
+  const m = 1 + Object.values(parts).reduce((a, b) => a + b, 0);
+  return { multiplicateur: Math.round(Math.max(.5, Math.min(1.8, m)) * 100) / 100, parts };
+}
+// consignes : part des consignes du jour données par le joueur (0 à 3) ; hasard : tirage du serveur (0 à 1)
+export function hybridSuccess(hasard, consignes, mult = 1, seuil = .5) {
+  const c = Math.max(0, Math.min(1, (consignes || 0) / 3));
+  const score = (.5 * hasard + .5 * c) * mult;
+  return { ok: score >= seuil, score: Math.round(score * 100) / 100, hasard: Math.round(hasard * 100) / 100, consignes: Math.round(c * 100) / 100 };
+}
 
 // âge réel (ms) à soustraire à la date de naissance pour naître à un âge donné
 export function birthShiftMs(years) {
