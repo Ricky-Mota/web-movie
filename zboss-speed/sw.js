@@ -1,6 +1,6 @@
-// 2 Life : service worker. L'application s'ouvre même avec un réseau faible ;
+// Naître à Kinshasa : service worker. L'application s'ouvre même avec un réseau faible ;
 // les appels au serveur du jeu ne sont jamais mis en cache.
-const CACHE = "twolife-v75";
+const CACHE = "twolife-v89";
 const SHELL = ["vie.html", "config.js", "assets/vie.js", "celebrites.html", "assets/celebrites.js", "assets/bandeau.js", "assets/lancement-demo.js", "server/src/life.js", "manifest.webmanifest", "assets/icons/2life.svg", "assets/icons/2life-192.png", "assets/nav.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -16,7 +16,7 @@ self.addEventListener("fetch", e => {
 // notifications : une consigne a été faite (envoyée par le serveur du jeu)
 self.addEventListener("push", e => {
   let m = {}; try { m = e.data ? e.data.json() : {}; } catch (x) { m = { texte: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(m.titre || "2 Life", { body: m.texte || "", icon: "assets/icons/2life-192.png", badge: "assets/icons/2life-192.png", data: { url: m.url || "vie.html" } }));
+  e.waitUntil(self.registration.showNotification(m.titre || "Naître à Kinshasa", { body: m.texte || "", icon: "assets/icons/2life-192.png", badge: "assets/icons/2life-192.png", data: { url: m.url || "vie.html" } }));
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();

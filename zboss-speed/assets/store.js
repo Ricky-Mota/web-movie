@@ -3,7 +3,7 @@
   const cfg = window.ZBOSS_CONFIG || {};
   const URL_ = (cfg.SUPABASE_URL || "").replace(/\/+$/, "");
   const KEY = cfg.SUPABASE_ANON_KEY || "";
-  // site servi par le Worker 2 Life : les inscriptions bêta vont dans sa base (Cloudflare D1)
+  // site servi par le Worker Naître à Kinshasa : les inscriptions bêta vont dans sa base (Cloudflare D1)
   const LIFE = !(URL_ && KEY) ? (window.TWO_LIFE_API || "").replace(/\/+$/, "") : "";
   const demo = !(URL_ && KEY) && !LIFE;
   const LS_ROWS = "zboss_demo_signups";

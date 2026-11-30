@@ -1,4 +1,4 @@
-// 2 Life : serveur du jeu (Cloudflare Worker + base D1).
+// Naître à Kinshasa : serveur du jeu (Cloudflare Worker + base D1).
 // Le serveur est l'arbitre : il décide de l'âge, des talents et de l'argent ; le téléphone ne fait qu'afficher.
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity,
@@ -766,7 +766,7 @@ async function morningPush(env, now) {
         const R = nightSummary({ prenom: r.prenom, fem: r.sexe === "F", mouvements: mv, vuLe: r.resume_vu_le, makutaVu: r.makuta_vu, makuta: r.makuta, besoins: n, now });
         texte = morningText(r.prenom, R, S, r.sexe === "F") + (R.alertes.length ? " " + R.alertes[0] : "");
       } else texte = reminderText(r.prenom, S);
-      await notify(env, db, r.compte_id, { titre: "2 Life", texte, url: type === "matin" ? "vie.html#nuit" : "vie.html#orders" });
+      await notify(env, db, r.compte_id, { titre: "Naître à Kinshasa", texte, url: type === "matin" ? "vie.html#nuit" : "vie.html#orders" });
     } catch (e) { console.error(e); }
   }
 }
@@ -778,7 +778,7 @@ async function notifyParents(env, kidId, d) {
   const k = await db.prepare(`SELECT prenom, pere_id, mere_id FROM personnages WHERE id = ?`).bind(kidId).first();
   if (!k) return;
   const { results } = await db.prepare(`SELECT c.id FROM comptes c WHERE c.vie_id IN (?, ?)`).bind(k.pere_id || "", k.mere_id || "").all();
-  for (const c of results) await notify(env, db, c.id, { titre: `2 Life · ${k.prenom}`, texte: `${d.icone} ${d.texte}`, url: "vie.html#kids-card" });
+  for (const c of results) await notify(env, db, c.id, { titre: `Naître à Kinshasa · ${k.prenom}`, texte: `${d.icone} ${d.texte}`, url: "vie.html#kids-card" });
 }
 // alertes de besoins (faim, santé, prison) : au plus une par enfant, par type et par jour
 const KID_ALERTS = [
@@ -796,7 +796,7 @@ async function kidAlerts(env, now) {
     for (const a of KID_ALERTS) {
       if (!a.test(n, k, now)) continue;
       const r = await db.prepare(`INSERT OR IGNORE INTO alertes (personnage_id, compte_id, type, jour) VALUES (?, ?, ?, ?)`).bind(k.id, k.parent_compte, a.id, jour).run();
-      if (r.meta && r.meta.changes) await notify(env, db, k.parent_compte, { titre: `2 Life · ${k.prenom}`, texte: a.texte(k), url: "vie.html#kids-card" });
+      if (r.meta && r.meta.changes) await notify(env, db, k.parent_compte, { titre: `Naître à Kinshasa · ${k.prenom}`, texte: a.texte(k), url: "vie.html#kids-card" });
     }
   }
 }
@@ -822,7 +822,7 @@ async function applyOrders(env, db, compte, ch, now, force) {
         await db.prepare(`INSERT INTO consignes_journal (id, personnage_id, jour, ordre, ok, message, le) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(uid(), p.id, C.jour, ordre, r.ok ? 1 : 0, msg, now).run();
     }
   } finally { await db.prepare(`DELETE FROM sessions WHERE token = ?`).bind(token).run(); }
-  if (faits.length) await notify(env, db, compte.id, { titre: `2 Life · ${p.prenom}`, texte: faits.join(" · "), url: "vie.html#moves" });
+  if (faits.length) await notify(env, db, compte.id, { titre: `Naître à Kinshasa · ${p.prenom}`, texte: faits.join(" · "), url: "vie.html#moves" });
   return true;
 }
 
@@ -1049,7 +1049,7 @@ async function die(env, db, p, cause, now) {
     db.prepare(`UPDATE personnages SET makuta = makuta + ? WHERE id = ?`).bind(sp.each, hr.id), T(p.id, hr.id, sp.each, "héritage de " + p.prenom + " " + p.nom),
     db.prepare(`INSERT INTO mouvements (id, personnage_id, icone, texte, par_consigne, le) VALUES (?, ?, ?, ?, 0, ?)`).bind(uid(), hr.id, "🕊️", `Héritage de ${p.prenom} ${p.nom} : ${fmtMakuta(sp.each)}.`, now));
   await db.batch(st);
-  if (env) for (const hr of heirs) if (hr.compte_id) try { await notify(env, db, hr.compte_id, { titre: "2 Life · décès", texte: `${p.prenom} ${p.nom} est ${p.sexe === "F" ? "morte" : "mort"} (${cause}). Tu hérites de ${fmtMakuta(sp.each)}.`, url: "vie.html#moves" }); } catch (e) { console.error(e); }
+  if (env) for (const hr of heirs) if (hr.compte_id) try { await notify(env, db, hr.compte_id, { titre: "Naître à Kinshasa · décès", texte: `${p.prenom} ${p.nom} est ${p.sexe === "F" ? "morte" : "mort"} (${cause}). Tu hérites de ${fmtMakuta(sp.each)}.`, url: "vie.html#moves" }); } catch (e) { console.error(e); }
 }
 function deadView(compte, p, report, now, album = null) {
   return { compte: { pseudo: compte.pseudo, reputation: compte.reputation }, mort: { prenom: p.prenom, nom: p.nom, sexe: p.sexe, neLe: p.ne_le, mortLe: p.mort_le, cause: p.cause_mort,
@@ -1217,13 +1217,13 @@ const worker = {
     if (req.method === "POST") { try { body = await req.json(); } catch (e) { return fail(h, 400, "Requête illisible."); } }
 
     try {
-      if (url.pathname === "/api/sante") return json(h, 200, { ok: true, jeu: "2 Life" });
+      if (url.pathname === "/api/sante") return json(h, 200, { ok: true, jeu: "Naître à Kinshasa" });
       await loadSettings(db, now);
       if (url.pathname === "/api/reglages" && req.method === "GET") return json(h, 200, { reglages: { ...SET }, lance: !CLOCK.pause });
 
       if (url.pathname === "/api/push/cle" && req.method === "GET") return json(h, 200, { cle: (await vapidKeys(env, db)).publique });
       // site servi par ce Worker : config.js pointe vers l'API du même domaine (mode réel, pas démo)
-      if (url.pathname === "/config.js") return new Response(`// 2 Life : configuration générée par le serveur\nwindow.ZBOSS_CONFIG = { SUPABASE_URL: "", SUPABASE_ANON_KEY: "" };\nwindow.TWO_LIFE_API = ${JSON.stringify(url.origin)};\n`,
+      if (url.pathname === "/config.js") return new Response(`// Naître à Kinshasa : configuration générée par le serveur\nwindow.ZBOSS_CONFIG = { SUPABASE_URL: "", SUPABASE_ANON_KEY: "" };\nwindow.TWO_LIFE_API = ${JSON.stringify(url.origin)};\n`,
         { headers: { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-cache" } });
       if (url.pathname === "/api/lancement" && req.method === "GET") return json(h, 200, await launch(db));
       if (url.pathname === "/api/secteurs" && req.method === "GET") return json(h, 200, { actif: !!SET.regles_entreprises, secteurs: sectorsFor(OFFERS.find(o => o.id === url.searchParams.get("formule")), !!SET.regles_entreprises) });
@@ -1617,7 +1617,7 @@ const worker = {
         const texte = String(body.texte || "").trim();
         const no = cannotSendWord(texte, sent.n, to.id === p.id); if (no) return fail(h, 409, no);
         await db.prepare(`INSERT INTO mots (id, de_id, vers_id, texte, le) VALUES (?, ?, ?, ?, ?)`).bind(uid(), p.id, to.id, texte, now).run();
-        try { await notify(env, db, to.compte_id, { titre: `2 Life · mot de ${p.prenom}`, texte: texte.slice(0, 120), url: "vie.html#voisins" }); } catch (e) { console.error(e); }
+        try { await notify(env, db, to.compte_id, { titre: `Naître à Kinshasa · mot de ${p.prenom}`, texte: texte.slice(0, 120), url: "vie.html#voisins" }); } catch (e) { console.error(e); }
         return json(h, 200, { ...view(compte, await loadCharacter(db, p.id), now), envoyeA: to.prenom });
       }
       // ---- dîme et offrandes aux pasteurs joueurs, avec reçu public dans le journal
@@ -1836,7 +1836,7 @@ const worker = {
         if (dup) return fail(h, 409, "Une demande est déjà en attente entre vous deux.");
         await db.batch([db.prepare(`INSERT INTO demandes_mariage (id, de_id, vers_id, le) VALUES (?, ?, ?, ?)`).bind(uid(), p.id, t.id, now),
           db.prepare(`INSERT INTO mouvements (id, personnage_id, icone, texte, par_consigne, le) VALUES (?, ?, ?, ?, 0, ?)`).bind(uid(), t.id, "💍", `${p.prenom} ${p.nom} te demande en mariage.`, now)]);
-        if (t.compte_id) try { await notify(env, db, t.compte_id, { titre: "2 Life · demande en mariage", texte: `${p.prenom} ${p.nom} te demande en mariage.`, url: "vie.html#couple-card" }); } catch (e) { }
+        if (t.compte_id) try { await notify(env, db, t.compte_id, { titre: "Naître à Kinshasa · demande en mariage", texte: `${p.prenom} ${p.nom} te demande en mariage.`, url: "vie.html#couple-card" }); } catch (e) { }
         return json(h, 200, view(compte, await loadCharacter(db, p.id), now));
       }
       if (url.pathname === "/api/mariage/repondre" && req.method === "POST") {
@@ -1865,7 +1865,7 @@ const worker = {
           M(groom.id, `Mariage avec ${bride.prenom} ${bride.nom}. Dot versée : ${fmtMakuta(DOT_MAKUTA)}${gp ? " (payée par ta famille)" : ""}.`),
           M(bride.id, `Mariage avec ${groom.prenom} ${groom.nom}. La famille du marié a versé la dot.`),
         ]);
-        if (o.compte_id) try { await notify(env, db, o.compte_id, { titre: "2 Life · mariage", texte: `${p.prenom} a dit oui ! Vous êtes mariés.`, url: "vie.html#couple-card" }); } catch (e) { }
+        if (o.compte_id) try { await notify(env, db, o.compte_id, { titre: "Naître à Kinshasa · mariage", texte: `${p.prenom} a dit oui ! Vous êtes mariés.`, url: "vie.html#couple-card" }); } catch (e) { }
         return json(h, 200, { marie: true, ...view(compte, await loadCharacter(db, p.id), now) });
       }
       if (url.pathname === "/api/divorce" && req.method === "POST") {

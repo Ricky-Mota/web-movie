@@ -1,4 +1,4 @@
-// 2 Life : espace administrateur (conditions de démarrage, parents fondateurs, investisseurs).
+// Naître à Kinshasa : espace administrateur (conditions de démarrage, parents fondateurs, investisseurs).
 import { launchDemo } from "./lancement-demo.js";
 import { OFFERS, COMPANY_TYPES, SETTINGS, AD_SPOTS, adPrice, cannotCreateAd, COMMUNES, AD_COLORS, cannotCreateCommunique, INSTITUTIONS, PUBLIC_COMPANIES, cannotAddLogo, logoPrice } from "../server/src/life.js";
 
@@ -35,8 +35,8 @@ function render(e) {
   $("f-date").hidden = true;
   const lb = $("b-launch"); if (lb) lb.onclick = async () => {
     if (!L.pret) return;
-    if (!confirm("Lancer 2 Life maintenant ? Les naissances seront ouvertes à tout le monde. Cette action ne peut pas être annulée.")) return;
-    try { await call("/api/admin/demarrer", {}); await load(); toast("🚀 2 Life est lancé !"); } catch (er) { toast(er.message); }
+    if (!confirm("Lancer Naître à Kinshasa maintenant ? Les naissances seront ouvertes à tout le monde. Cette action ne peut pas être annulée.")) return;
+    try { await call("/api/admin/demarrer", {}); await load(); toast("🚀 Naître à Kinshasa est lancé !"); } catch (er) { toast(er.message); }
   };
   if (L.dateOuverture && !$("d-date").value) $("d-date").value = local(L.dateOuverture);
   const ent = e.entreprises || [];

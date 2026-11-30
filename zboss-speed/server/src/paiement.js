@@ -1,4 +1,4 @@
-// 2 Life : passerelle de paiement (dépôts et retraits en argent réel).
+// Naître à Kinshasa : passerelle de paiement (dépôts et retraits en argent réel).
 //
 // Agrégateur choisi (30/11) : pawaPay, pour la RDC : M-Pesa (Vodacom), Orange Money et Airtel Money.
 // Les cartes Visa / Mastercard ne passent pas par pawaPay : il faudra un second prestataire pour elles.
@@ -33,7 +33,7 @@ function pawaBody(kind, o) {
   const party = { type: "MSISDN", address: { value: phone } };
   return { [kind === "deposit" ? "depositId" : "payoutId"]: o.ref, amount: (Math.round(o.usd * 100) / 100).toFixed(2).replace(/\.00$/, ""), currency: "USD",
     correspondent: corr, [kind === "deposit" ? "payer" : "recipient"]: party, customerTimestamp: new Date().toISOString(),
-    statementDescription: kind === "deposit" ? "Depot 2 Life" : "Retrait 2 Life" };
+    statementDescription: kind === "deposit" ? "Depot Naitre a Kin" : "Retrait Naitre Kin" };
 }
 const PAWA_STATUS = s => ({ COMPLETED: "paye", FAILED: "echoue", REJECTED: "echoue", CANCELLED: "echoue" })[String(s || "").toUpperCase()] || "en_attente";
 
@@ -58,7 +58,7 @@ export async function startDeposit(env, o) {
     if (d.status === "REJECTED") throw new Error("Paiement refusé par l'opérateur" + (d.rejectionReason && d.rejectionReason.rejectionMessage ? " : " + d.rejectionReason.rejectionMessage : "."));
     return { redirect: null, providerRef: d.depositId || o.ref, message: "Valide le paiement sur ton téléphone (code secret mobile money)." };
   }
-  const d = await req(env, "POST", "/collect", { reference: o.ref, amount: o.usd, currency: "USD", channel: o.moyen, phone: o.telephone || undefined, description: "Dépôt 2 Life", callback_url: o.notifyUrl, return_url: o.returnUrl });
+  const d = await req(env, "POST", "/collect", { reference: o.ref, amount: o.usd, currency: "USD", channel: o.moyen, phone: o.telephone || undefined, description: "Dépôt Naître à Kinshasa", callback_url: o.notifyUrl, return_url: o.returnUrl });
   return { redirect: d.redirect_url || d.payment_url || null, providerRef: d.transaction_id || d.id || null,
     message: d.redirect_url || d.payment_url ? "Termine le paiement sur la page sécurisée." : "Valide le paiement sur ton téléphone (code secret mobile money)." };
 }
@@ -68,7 +68,7 @@ export async function startPayout(env, o) {
     if (d.status === "REJECTED") throw new Error("Retrait refusé par l'opérateur.");
     return { providerRef: d.payoutId || o.ref };
   }
-  const d = await req(env, "POST", "/payout", { reference: o.ref, amount: o.usd, currency: "USD", channel: o.moyen, phone: o.telephone || undefined, description: "Retrait 2 Life", callback_url: o.notifyUrl });
+  const d = await req(env, "POST", "/payout", { reference: o.ref, amount: o.usd, currency: "USD", channel: o.moyen, phone: o.telephone || undefined, description: "Retrait Naître à Kinshasa", callback_url: o.notifyUrl });
   return { providerRef: d.transaction_id || d.id || null };
 }
 

@@ -1,4 +1,4 @@
-// 2 Life : bandeau défilant en bas de l'écran. Annonces des partenaires (avec accord écrit), promotions et ambassadeurs des
+// Naître à Kinshasa : bandeau défilant en bas de l'écran. Annonces des partenaires (avec accord écrit), promotions et ambassadeurs des
 // entreprises du jeu, résultats du championnat, communiqués et décisions publiques, Trésor, élections, une du journal.
 // Mode réel : /api/bandeau (mis à jour chaque minute). Démo : mêmes règles, avec les données de ce navigateur.
 import { tickerItems, adShownIn, STATE_SEED, newspaper } from "../server/src/life.js";
@@ -45,7 +45,7 @@ const DEMO_LOGOS = [
   { nom: "Maquis Ya Mado (exemple)", logo: badge("YA MADO", "maquis · Kalamu", "#ffd23f", "#1b120b") },
   { nom: "Boutique Mama Nzazi (exemple)", logo: badge("NZAZI", "boutique · Matonge", "#1f8a4c", "#ffffff") },
   { nom: "Mwinda, électricité publique", logo: badge("MWINDA", "électricité publique", "#18324f", "#ffd23f") },
-  { nom: "Votre logo ici", logo: badge("VOTRE LOGO", "partenaire 2 Life", "#e0603a", "#1b120b") },
+  { nom: "Votre logo ici", logo: badge("VOTRE LOGO", "partenaire Naître à Kinshasa", "#e0603a", "#1b120b") },
 ];
 let logos = [], lgTimer = null, lgAt = 0;
 function drawLogos() {

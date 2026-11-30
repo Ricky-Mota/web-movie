@@ -61,6 +61,7 @@
   const sunLight = new THREE.DirectionalLight("#ffbe8a", 1.35);
   sunLight.castShadow = !MOBILE;
   sunLight.shadow.mapSize.set(1024, 1024);   // ombres équilibrées (demandé le 27/11)
+  sunLight.shadow.radius = 3;                  // bords d'ombre plus doux
   Object.assign(sunLight.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 500 });
   sunLight.shadow.bias = -0.0006;
   sunLight.shadow.normalBias = 0.02;
@@ -99,8 +100,28 @@
     const pts = new THREE.Points(g, m); pts.renderOrder = -9; skyG.add(pts); return pts;
   })();
   // post-traitement : halo (bloom) sur les lampadaires, enseignes, phares et vitrines, puis correction gamma
-  let composer = null, bloom = null;
-  if (HQ && THREE.EffectComposer && THREE.UnrealBloomPass && THREE.GammaCorrectionShader) {
+  let composer = null, bloom = null, grade = null;
+  // 30/11 : étalonnage « cinéma » (référence de rendu : inZOI / Unreal) — contraste doux en S, saturation,
+  // lumières chaudes et ombres légèrement froides, vignette. Remplace la simple correction gamma.
+  const GRADE = {
+    uniforms: { tDiffuse: { value: null }, sat: { value: 1.12 }, contrast: { value: .14 }, warm: { value: .05 }, vig: { value: .28 }, lift: { value: .012 } },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: [
+      "uniform sampler2D tDiffuse; uniform float sat, contrast, warm, vig, lift; varying vec2 vUv;",
+      "vec3 toSRGB(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - .055, step(.0031308, c)); }",
+      "void main(){",
+      "  vec4 t = texture2D(tDiffuse, vUv); vec3 c = toSRGB(t.rgb);",
+      "  float l = dot(c, vec3(.2126, .7152, .0722));",
+      "  c = mix(vec3(l), c, sat);",                                         // couleurs plus riches
+      "  c = c + contrast * (c - .5) * (1.0 - abs(2.0 * c - 1.0));",          // courbe en S douce
+      "  c += vec3(warm, warm * .45, -warm * .6) * smoothstep(.45, 1.0, l);",  // hautes lumières chaudes
+      "  c += vec3(-warm * .35, 0.0, warm * .5) * (1.0 - smoothstep(0.0, .35, l));", // ombres légèrement bleutées
+      "  c = c * (1.0 - lift) + lift;",                                       // noirs moins bouchés
+      "  vec2 d = vUv - .5; c *= 1.0 - vig * smoothstep(.25, .75, dot(d, d) * 2.2);",
+      "  gl_FragColor = vec4(clamp(c, 0.0, 1.0), t.a);",
+      "}"].join("\n")
+  };
+  if (!window.ZBOSS_NOGRADE && THREE.EffectComposer && THREE.ShaderPass && (HQ ? THREE.UnrealBloomPass : renderer.capabilities.isWebGL2)) {
     try {
       const gl2 = renderer.capabilities.isWebGL2;
       const rt = gl2 && THREE.WebGLMultisampleRenderTarget
@@ -108,9 +129,8 @@
         : new THREE.WebGLRenderTarget(4, 4, { format: THREE.RGBAFormat, type: gl2 ? THREE.HalfFloatType : THREE.UnsignedByteType });
       composer = new THREE.EffectComposer(renderer, rt);
       composer.addPass(new THREE.RenderPass(scene, camera));
-      bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), .25, .45, .86);
-      composer.addPass(bloom);
-      composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
+      if (HQ) { bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), .25, .45, .86); composer.addPass(bloom); }
+      grade = new THREE.ShaderPass(GRADE); composer.addPass(grade);   // téléphone : étalonnage seul, sans halo (léger)
     } catch (e) { composer = null; console.warn("post-traitement indisponible", e); }
   }
   // ombre de contact douce sous chaque personnage (ancre au sol, même sans ombres temps réel)
@@ -319,7 +339,7 @@
   { const t = towers.reduce((a, b) => b.h > a.h ? b : a, towers[0]); if (t) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.3, .5, 18, 6), new THREE.MeshStandardMaterial({ color: "#ddd" })); m.position.set(t.x, t.h + 9, t.z); scene.add(m); const l = new THREE.Mesh(new THREE.SphereGeometry(.8), new THREE.MeshBasicMaterial({ color: "#ff3030" })); l.position.set(t.x, t.h + 18.5, t.z); scene.add(l); } }
   {
     const st = MAP.start, near = towers.filter(t => t.h > 30).sort((a, b) => Math.hypot(a.x - st.x * S, a.z - st.y * S) - Math.hypot(b.x - st.x * S, b.z - st.y * S)).slice(0, 10);
-    near.forEach(t => boards.push({ x: t.x, z: t.z, y: t.h + .2, w: Math.min(16, Math.max(t.w, t.d) * .8), ry: t.w > t.d ? 0 : Math.PI / 2, top: true, text: pick([["2 LIFE", "NAÎTRE À KINSHASA"], ["BÊTA OUVERTE", "Inscris-toi sur le site"], ["TA MARQUE ICI", "Espace partenaire"], ["KIN LA BELLE", "Roule prudemment"]]) }));
+    near.forEach(t => boards.push({ x: t.x, z: t.z, y: t.h + .2, w: Math.min(16, Math.max(t.w, t.d) * .8), ry: t.w > t.d ? 0 : Math.PI / 2, top: true, text: pick([["NAÎTRE À KINSHASA", "La vie réelle, en jeu"], ["BÊTA OUVERTE", "Inscris-toi sur le site"], ["TA MARQUE ICI", "Espace partenaire"], ["KIN LA BELLE", "Roule prudemment"]]) }));
   }
   boards.forEach(b => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.w * .31), new THREE.MeshBasicMaterial({ map: boardTex(b.text), side: THREE.DoubleSide }));
@@ -450,6 +470,7 @@
     stars.material.opacity = Math.max(0, 1 - dayF * 2.5) * .9;
     renderer.toneMappingExposure = .95 + .1 * dayF - .17 * noon;   // midi : on évite les murs blancs « brûlés »
     if (bloom) { bloom.strength = .12 + .55 * (1 - dayF); bloom.threshold = .98 - .2 * (1 - dayF); }
+    if (grade) { const u = grade.uniforms; u.warm.value = .02 + .04 * dayF; u.vig.value = .26 + .04 * (1 - dayF); u.lift.value = .012 + .025 * (1 - dayF); u.sat.value = 1.14 - .08 * (1 - dayF); }
     const night = 1 - dayF;
     lampHeadMat.color.copy(tmpC.set("#9aa0aa")).lerp(new THREE.Color("#fff2c8"), night);
     // allume les lampadaires proches de la caméra
@@ -505,7 +526,7 @@
     const whiteM = new THREE.MeshStandardMaterial({ color: "#f2f1ee", roughness: .6 });
     const glassM = new THREE.MeshStandardMaterial({ color: "#a9c7dc", roughness: .05, metalness: .6, transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide });
     const ledM = new THREE.MeshBasicMaterial({ color: "#fff6e8" }), orangeM = new THREE.MeshBasicMaterial({ color: "#ff5a1f" });
-    const signTex = (w, h, big) => canvasTex(w, h, (c, W_, H_) => { c.fillStyle = "#0d0f14"; c.fillRect(0, 0, W_, H_); c.fillStyle = "#ff5a1f"; c.font = `900 ${H_ * .5}px sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("2 LIFE", W_ / 2, H_ * (big ? .36 : .5)); if (big) { c.fillStyle = "#fff"; c.font = `700 ${H_ * .2}px sans-serif`; c.fillText("M O T O R S", W_ / 2, H_ * .76); } });
+    const signTex = (w, h, big) => canvasTex(w, h, (c, W_, H_) => { c.fillStyle = "#0d0f14"; c.fillRect(0, 0, W_, H_); c.fillStyle = "#ff5a1f"; c.font = `900 ${H_ * .5}px sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("KIN", W_ / 2, H_ * (big ? .36 : .5)); if (big) { c.fillStyle = "#fff"; c.font = `700 ${H_ * .2}px sans-serif`; c.fillText("M O T O R S", W_ / 2, H_ * .76); } });
     const sign = new THREE.MeshBasicMaterial({ map: signTex(1024, 256, true) });
     const box = (g, w, h, d, x, y, z, m, sh) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); if (sh) o.castShadow = o.receiveShadow = true; g.add(o); return o; };
     SHOPS.forEach(o => {
@@ -681,7 +702,7 @@
         pbox(g, tw, .2, tiers * .9 + .6, 0, tiers * .45 + 2.6, D2 / 2 + .2 + tiers * .45, PL.dark, true);
         [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => { const x = a * (W2 / 2 + .8), z = b * (D2 / 2 + (b > 0 ? tiers * .9 + 1.2 : .8)); pbox(g, .35, 14, .35, x, 7, z, PL.metal, true); pbox(g, 2.4, 1.2, .3, x, 14, z, PL.glow("#fffbe8")); });
       }
-      signBoard(g, foot ? "STADE DE QUARTIER" : "BASKET 2 LIFE", o.nom, 8, 3.4, front - .3, "#0d1a12", foot ? "#7dff8a" : "#ffb347");
+      signBoard(g, foot ? "STADE DE QUARTIER" : "BASKET DE QUARTIER", o.nom, 8, 3.4, front - .3, "#0d1a12", foot ? "#7dff8a" : "#ffb347");
       [-1, 1].forEach(k => pbox(g, .2, 3, .2, k * 3.6, 1.5, front - .3, PL.dark));
     } else if (o.type === "marche") {
       // marché : sol de terre battue, étals sous bâches colorées, marchandises
@@ -710,7 +731,7 @@
       pbox(g, .2, 4, .2, -W2 / 2 + 1, 2, front + .3, PL.metal, true);
       pplane(g, 1.6, 1.6, new THREE.MeshBasicMaterial({ map: PL.txt(256, 256, "#1d4fa0", [{ t: "P", f: "900 200px Inter, Arial, sans-serif", c: "#fff", y: .55 }]) }), -W2 / 2 + 1, 4.4, front + .18, Math.PI);
       pbox(g, .6, 1.3, .5, W2 / 2 - 1.5, .65, front + .6, PL.M("#e8e8e8"), true);
-      signBoard(g, o.nom.toUpperCase(), "Parking public · 2 Life", 6, 3.6, front - .2, "#0d2a5c", "#ffffff");
+      signBoard(g, o.nom.toUpperCase(), "Parking public · Naître à Kinshasa", 6, 3.6, front - .2, "#0d2a5c", "#ffffff");
       [-1, 1].forEach(k => pbox(g, .18, 3.6, .18, k * 2.7, 1.8, front - .2, PL.dark));
     } else if (o.type === "jeux") {
       const f = pplane(g, W2 - 1, D2 - 1, new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (c, w, h) => { noise(c, w, h, "#d9b35c", .15, 3000); c.fillStyle = "rgba(220,60,60,.75)"; c.beginPath(); c.arc(w * .3, h * .55, 60, 0, 6.3); c.fill(); c.fillStyle = "rgba(60,140,220,.75)"; c.beginPath(); c.arc(w * .72, h * .4, 50, 0, 6.3); c.fill(); }), roughness: .95 }), 0, .12, 0); f.rotation.x = -Math.PI / 2;
@@ -728,7 +749,7 @@
       // bancs et arbres
       [-1, 1].forEach(k => pbox(g, 2, .45, .5, k * (W2 / 2 - 2), .25, 0, PL.wood, true));
       fence(g, W2, D2, 4);
-      signBoard(g, "AIRE DE JEUX", "Pour les bébés et enfants de 2 Life", 7, 3.2, front - .3, "#2a1240", "#ffd23f");
+      signBoard(g, "AIRE DE JEUX", "Pour les bébés et enfants de Naître à Kinshasa", 7, 3.2, front - .3, "#2a1240", "#ffd23f");
       [-1, 1].forEach(k => pbox(g, .2, 2.8, .2, k * 3.2, 1.4, front - .3, PL.dark));
     } else {
       // bâtiments : corps, toit, façade côté rue (z = -D2/2)
@@ -758,7 +779,7 @@
         pbox(g, W2 * .7, 3.6, .15, 0, 1.9, fz, PL.glass); addDoor(g, o, 3, 3, fz - .1, "slide"); addVitrine(g, o, W2 * .68, 3.4, fz);
         pbox(g, 8, .25, 3.2, 0, 4, fz - 1.6, PL.dark, true); [-1, 1].forEach(k => pbox(g, .18, 4, .18, k * 3.8, 2, fz - 3, PL.metal, true));
         pbox(g, W2 + .2, .3, D2 + .2, 0, 4.3, 0, PL.glow("#ff5a1f"));
-        const sw = Math.min(W2 * .8, 16); signBoard(g, "ZBOSS SARLU", "Bureau d'aide aux joueurs · 2 Life", sw, H2 - sw / 8 - .6, fz - .1, "#0b0d12", "#ff5a1f");
+        const sw = Math.min(W2 * .8, 16); signBoard(g, "ZBOSS SARLU", "Bureau d'aide aux joueurs · Naître à Kinshasa", sw, H2 - sw / 8 - .6, fz - .1, "#0b0d12", "#ff5a1f");
         pplane(g, 4.8, 1.2, new THREE.MeshBasicMaterial({ map: PL.txt(640, 160, "#ff5a1f", [{ t: "GUICHET D'AIDE · E", f: "900 64px Inter, Arial, sans-serif", c: "#fff", y: .5 }]) }), 0, 4.6 + .6, fz - 1.6 - 1.62, Math.PI);
         const tot = pbox(g, 1.2, 7, .6, -W2 / 2 + 1.5, 3.5, fz - 4, PL.dark, true);
         pplane(g, 1, 5, new THREE.MeshBasicMaterial({ map: canvasTex(128, 640, (c, W_, H_) => { c.fillStyle = "#0b0d12"; c.fillRect(0, 0, W_, H_); c.fillStyle = "#ff5a1f"; c.font = "900 80px sans-serif"; c.textAlign = "center"; "ZBOSS".split("").forEach((ch, k) => c.fillText(ch, W_ / 2, 100 + k * 110)); }) }), -W2 / 2 + 1.5, 3.8, fz - 4.31, Math.PI);
@@ -835,7 +856,7 @@
         const pg = new THREE.Mesh(new THREE.BoxGeometry(W2 * .78, 1.4, 3.8), PL.M("#d8c9a6")); pg.position.set(0, H2 * .82 + .95, fz - 1.8); g.add(pg);
         const nt = PL.txt(1024, 160, "#d8c9a6", [{ t: o.nom.toUpperCase(), f: "800 70px Georgia, serif", c: "#3b2f1e", y: .52 }]);
         pplane(g, W2 * .76, W2 * .76 * 160 / 1024, new THREE.MeshBasicMaterial({ map: nt }), 0, H2 * .82 + .95, fz - 3.75, Math.PI);
-        const bn = PL.txt(1024, 192, "#7a1515", [{ t: "OUVRE APRÈS LE LANCEMENT", f: "900 80px Inter, Arial, sans-serif", c: "#fff", y: .4 }, { t: "Institution de l'État · 2 Life", f: "600 44px Inter, Arial, sans-serif", c: "#ffd27a", y: .8 }]);
+        const bn = PL.txt(1024, 192, "#7a1515", [{ t: "OUVRE APRÈS LE LANCEMENT", f: "900 80px Inter, Arial, sans-serif", c: "#fff", y: .4 }, { t: "Institution de l'État · Naître à Kinshasa", f: "600 44px Inter, Arial, sans-serif", c: "#ffd27a", y: .8 }]);
         pplane(g, 7, 1.3, new THREE.MeshBasicMaterial({ map: bn }), 0, H2 * .82 - 1.1, fz - 3.6, Math.PI);
         addDoor(g, o, 3.2, 3.4, fz, "swing");
         const px = W2 / 2 + 1.5; pbox(g, .15, 10, .15, px, 5, fz - 3, PL.metal, true);
@@ -848,11 +869,11 @@
   PLACES3.forEach(buildPlace);
   // panneaux LED doubles faces (publicités inventées, aucune marque réelle)
   const ADS = [
-    ["2 LIFE", "Naître avant tout le monde", "#ff5a1f", "#120806"],
+    ["NAÎTRE À KINSHASA", "Naître avant tout le monde", "#ff5a1f", "#120806"],
     ["MOKILI CLUB", "Ce soir · 18+ · entrée libre", "#ff2bd6", "#0a0010"],
     ["MAMA KITOKO", "Alimentation · prix doux", "#ffd23f", "#4a0f0f"],
-    ["VOTRE PUB ICI", "Espace partenaire · contactez 2 Life", "#18e0ff", "#04161c"],
-    ["ÉLECTIONS 2 LIFE", "Vote tous les 6 mois · 18 ans et +", "#7dff8a", "#06210e"],
+    ["VOTRE PUB ICI", "Espace partenaire · contactez Naître à Kinshasa", "#18e0ff", "#04161c"],
+    ["ÉLECTIONS", "Vote tous les 6 mois · 18 ans et +", "#7dff8a", "#06210e"],
     ["KIN PHONES", "Téléphones et accessoires", "#3fa9ff", "#071426"],
   ].map(([a, b, c, bg]) => new THREE.MeshBasicMaterial({ map: canvasTex(768, 384, (x, w, h) => {
     const gr = x.createLinearGradient(0, 0, w, h); gr.addColorStop(0, bg); gr.addColorStop(1, "#000"); x.fillStyle = gr; x.fillRect(0, 0, w, h);
@@ -1142,6 +1163,9 @@
     // tête (30/11) : le signe était inversé (les passants tournaient la tête du mauvais côté, à l'opposé de la personne regardée).
     // rotation du modèle = PI/2 - q.a : pour regarder la cible, la tête tourne de (q.a - angle de la cible).
     if (h.lookAt && q.state !== "sit" && q.state !== "down" && q.state !== "dance") { const a = Math.atan2(h.lookAt.y - q.y, h.lookAt.x - q.x); want = angDiff(a, q.a); if (Math.abs(want) > 1.4) want = 0; want = Math.max(-.9, Math.min(.9, want)); }
+    // 30/11 soir : l'utilisateur trouve les têtes qui tournent peu professionnelles. La tête reste droite, dans l'axe du corps
+    // (on garde le calcul pour le réactiver un jour avec window.ZBOSS_HEADLOOK = true).
+    if (!window.ZBOSS_HEADLOOK) { h.yaw = 0; return; }
     h.yaw = (h.yaw || 0) + (want - (h.yaw || 0)) * Math.min(1, dt * 2.2);
     turnBone(B.neck_01, h.yaw * .4); turnBone(B.head, h.yaw * .6);
   }
