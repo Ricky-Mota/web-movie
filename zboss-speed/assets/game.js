@@ -511,12 +511,12 @@
     function trackPlay(vol) {
       const L = (window.ZBOSS_PLAYLIST || []).filter(x => x && x.licence === true && (x.fichier || /^https:\/\//.test(x.flux || ""))); if (!L.length) return;
       const src = x => x.flux || "assets/musique/" + x.fichier;   // flux = webradio en direct (https), fichier = MP3 local
-      if (!TRACK.el) { TRACK.el = new window.Audio(); TRACK.el.preload = "auto"; TRACK.el.addEventListener("ended", () => { TRACK.i = (TRACK.i + 1) % L.length; TRACK.el.src = src(L[TRACK.i]); TRACK.el.play().catch(() => { }); }); TRACK.el.addEventListener("error", () => { if (L.length > 1) { TRACK.i = (TRACK.i + 1) % L.length; TRACK.el.src = src(L[TRACK.i]); TRACK.el.play().catch(() => { }); } }); TRACK.i = (Math.random() * L.length) | 0; TRACK.el.src = src(L[TRACK.i]); }
+      if (!TRACK.el) { TRACK.el = new window.Audio(); TRACK.el.preload = "auto"; TRACK.el.addEventListener("ended", () => { TRACK.i = (TRACK.i + 1) % L.length; TRACK.el.src = src(L[TRACK.i]); TRACK.el.play().catch(() => { }); }); TRACK.el.addEventListener("error", () => { TRACK.err = (TRACK.err || 0) + 1; if (TRACK.err < L.length) { TRACK.i = (TRACK.i + 1) % L.length; TRACK.el.src = src(L[TRACK.i]); TRACK.el.play().catch(() => { }); } else TRACK.dead = true; }); TRACK.i = (Math.random() * L.length) | 0; TRACK.el.src = src(L[TRACK.i]); }
       TRACK.el.volume = Math.max(0, Math.min(1, vol)); TRACK.now = L[TRACK.i];
       if (TRACK.el.paused) TRACK.el.play().catch(() => { });
     }
     return {
-      init, get muted() { return muted; }, get track() { return TRACK.now || null; },
+      init, get muted() { return muted; }, get track() { return TRACK.now || null; }, get trackDead() { return !!TRACK.dead; },
       // ce qui passe en ce moment (pour le bandeau « En ce moment »)
       nowPlaying() { if (muted) return null; if (TRACK.el && !TRACK.el.paused && TRACK.now) return { titre: TRACK.now.titre, artiste: TRACK.now.artiste, vrai: true }; if (mus && mus.lvl > .02) return { titre: mus.song || "Mbote Kinshasa", artiste: "Orchestre Radio 2 Life", style: mus.style, etouffe: mus.muf }; return null; },
 
@@ -2519,7 +2519,7 @@
     if (R && (R.kind === "club" || R.kind === "concert")) return ["ndombolo", R.kind === "concert" ? .95 : .8, false];
     if (R && R.kind === "piscine") return ["rumba", .55, false];
     // dans une maison, un bureau, un magasin… : la radio continue (avant, elle se coupait, et le jeu commence dans la maison)
-    if (R) { if (!RADIO.on) return [null]; if (PLAYLIST.length) return ["playlist", R.kind === "maison" || R.kind === "appart" ? 1 : .7, false]; return [G.hour >= 18 || G.hour < 5 ? "ndombolo" : "rumba", RADIO.vol * (R.kind === "maison" || R.kind === "appart" ? 1 : .7), false]; }
+    if (R) { if (!RADIO.on) return [null]; if (PLAYLIST.length && !Audio.trackDead) return ["playlist", R.kind === "maison" || R.kind === "appart" ? 1 : .7, false]; return [G.hour >= 18 || G.hour < 5 ? "ndombolo" : "rumba", RADIO.vol * (R.kind === "maison" || R.kind === "appart" ? 1 : .7), false]; }
     const f = G.foot || G.player; let best = null, bd = 420;
     for (const o of PLACES) if ((o.type === "club" || o.type === "concert" || o.type === "piscine") && isOpen(o, G.hour)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < bd) { bd = d; best = o; } }
     if (best) { const inside = G.foot && G.foot.inside === best; return [best.type === "piscine" ? "rumba" : "ndombolo", inside ? .8 : Math.max(.45 * (1 - bd / 420), RADIO.on ? RADIO.vol * .6 : 0), !inside]; }
@@ -2529,7 +2529,7 @@
     if (lb) return [G.hour >= 18 || G.hour < 5 ? "ndombolo" : "rumba", .75 * (1 - ld / 260) + (RADIO.on ? RADIO.vol * .5 : 0), true];
     // radio du personnage : rumba le jour, ndombolo et soukous le soir (musique composée par le jeu, aucun titre d'artiste)
     if (!RADIO.on) return [null];
-    if (PLAYLIST.length) return ["playlist", 1, false];   // vrais titres, seulement ceux dont la licence est signée
+    if (PLAYLIST.length && !Audio.trackDead) return ["playlist", 1, false];   // vrais titres, seulement ceux dont la licence est signée
     const night = G.hour >= 18 || G.hour < 5;
     return [night ? (Math.floor(G.t / 240) % 2 ? "soukous" : "ndombolo") : "rumba", RADIO.vol, false];
   }
