@@ -13,6 +13,7 @@ import {
   LAWS, VAT_LIMITS, cannotSetVat, BUDGET_LINES, cleanBudget, budgetText, PARLIAMENT, PARLIAMENT_SEATS, cannotProposeLaw, LAW_TYPES, cleanLaw, lawText, lawTitle, lawCost, cannotVoteBill, billOutcome, attendance, dechuText,
   protestChance, protestText, PROTEST_REP,
   CAMPAIGN_MAX_DAYS, ambassadorFee, cannotHireAmbassador, LEAGUE_NAME, NPC_CLUBS, CLUB_MIN_AGE, CLUB_MAX_AGE, MATCH_GATE, clubStrength, playMatch, pairClubs, standings, scorersText, cannotRecruit, CLUB_CONTRACT_DAYS,
+  attemptTransaction, EMERGENCY_CARE, debtWithheld, recoveryPlan,
 } from "../server/src/life.js";
 import { launchDemo } from "./lancement-demo.js";
 
@@ -70,6 +71,8 @@ const demo = {
     v.train = livingView(d.train || {}, d.perso.makuta, ageYears(d.perso.neLe));
     v.atouts = opportunities({ ids: (d.inv || []).map(x => x.objet_id), diplomas: d.dip || [], tenue: (d.train || {}).tenue ?? 40, vitalite: (d.train || {}).vitalite ?? 50, reputation: d.rep || 0 });
     v.blessure = d.blessure || null;
+    v.dette = d.dette || 0;
+    v.sortie = recoveryPlan({ makuta: d.perso.makuta, energie: d.perso.energy, age: ageYears(d.perso.neLe), blesse: !!d.blessure, prison: inPrison(d.prison), dette: d.dette || 0, lastStreet: d.lastStreet });
     v.campagnes = { maxJours: CAMPAIGN_MAX_DAYS, liste: (d.campagnes || []).filter(x => x.fin > Date.now()) };
     return v;
   },
@@ -473,7 +476,7 @@ const demo = {
       d.tva = (d.tva || 0) + vatOf(Math.round(FOOD.prix * repDiscount(d.rep || 0)));
       this.settle(c);
       const prix = Math.round(FOOD.prix * repDiscount(d.rep || 0));
-      if (c.makuta < prix) throw new Error("Pas assez d'e-makuta pour un repas.");
+      { const no = attemptTransaction({ cost: prix, makuta: c.makuta, category: "nourriture", label: "un repas" }); if (no) throw new Error(no); }
       c.makuta -= prix; this.flow(d, "depense", prix); c.hunger = Math.min(100, c.hunger + FOOD.faim); store.set(LS_DEMO, d);
       return this.view(d);
     }
@@ -508,8 +511,9 @@ const demo = {
       const j = STREET_JOBS.find(x => x.id === body.boulot), no = injuredBlocks(d.blessure) || cannotStreetJob(j, ageYears(c.neLe), c.energy, d.lastStreet);
       if (no) throw new Error(no);
       const gain = j.gain[0] + Math.floor(Math.random() * (j.gain[1] - j.gain[0] + 1));
-      c.makuta += gain; c.energy = Math.max(0, c.energy - j.energie); d.lastStreet = Date.now(); this.mature(d, MATURITY_GAIN.petitboulot); this.flow(d, "recu", gain);
-      store.set(LS_DEMO, d); return { boulot: { nom: j.nom, gain }, ...this.view(d) };
+      const rb = debtWithheld(gain, d.dette); d.dette = (d.dette || 0) - rb;
+      c.makuta += gain - rb; c.energy = Math.max(0, c.energy - j.energie); d.lastStreet = Date.now(); this.mature(d, MATURITY_GAIN.petitboulot); this.flow(d, "recu", gain);
+      store.set(LS_DEMO, d); return { boulot: { nom: j.nom, gain, rembourse: rb }, ...this.view(d) };
     }
     if (path === "/api/logement/louer" || path === "/api/logement/acheter") {
       const q = String(body.quartier || ""), buy = path.endsWith("acheter");
@@ -616,7 +620,13 @@ const demo = {
     }
     if (path === "/api/soigner") {
       this.settle(c); if (c.health >= 95 && !d.blessure) throw new Error("Tu es en bonne santé, pas besoin de soins.");
-      const k = careCost(d.assureJusqu, d.assureur); if (c.makuta < k.prix) throw new Error(`Les soins coûtent ${fmtMakuta(k.prix)}.`);
+      const k = careCost(d.assureJusqu, d.assureur);
+      if (c.makuta < k.prix && d.blessure) {   // sortie de crise : soins d'urgence à crédit (comme le serveur)
+        const due = k.prix - c.makuta; c.makuta = 0; c.health = Math.min(100, c.health + EMERGENCY_CARE.sante); d.blessure = null; d.dette = (d.dette || 0) + due;
+        this.move(d, "🩹", `${c.firstName} a été soigné${c.sex === "F" ? "e" : ""} en urgence au dispensaire, à crédit : ${fmtMakuta(due)} à rembourser sur ses prochains gains.`);
+        store.set(LS_DEMO, d); return { soins: { ...k, urgence: true, dette: due }, ...this.view(d) };
+      }
+      { const no = attemptTransaction({ cost: k.prix, makuta: c.makuta, category: "soin", label: "les soins" }); if (k.prix > 0 && no) throw new Error(no); }
       c.makuta -= k.prix; c.health = Math.min(100, c.health + CARE.sante); d.blessure = null; d.tresor = (d.tresor || 0) - (k.etat || 0);   // part de l'État (budget santé)
       store.set(LS_DEMO, d); return { soins: k, ...this.view(d) };
     }
@@ -795,7 +805,8 @@ const demo = {
       pay.famille = familyShare(pay.montant, d.rancune || 0);   // 10 % pour les parents (moins s'il a été négligé enfant)
       pay.impot = Math.round(pay.montant * TAX.salaire); d.tresor = (d.tresor || 0) + pay.impot - (PUBLIC_JOBS.some(j => j.id === job.id) || job.elu ? pay.montant : 0);
       this.addRep(d, REP.travail); this.mature(d, MATURITY_GAIN.travail); this.flow(d, "recu", pay.montant); this.flow(d, "famille", pay.famille); this.flow(d, "impots", pay.impot); this.flow(d, "depense", pay.famille + pay.impot);
-      c.makuta += pay.montant - pay.famille - pay.impot; c.energy = Math.max(0, c.energy - SHIFT_ENERGY); c.hunger = Math.max(0, c.hunger - 10); d.lastShift = Date.now();
+      pay.rembourse = debtWithheld(pay.montant - pay.famille - pay.impot, d.dette); d.dette = (d.dette || 0) - pay.rembourse;
+      c.makuta += pay.montant - pay.famille - pay.impot - pay.rembourse; c.energy = Math.max(0, c.energy - SHIFT_ENERGY); c.hunger = Math.max(0, c.hunger - 10); d.lastShift = Date.now();
       store.set(LS_DEMO, d); return { paie: pay, ...this.view(d) };
     }
     if (path === "/api/ecole/inscription") {
@@ -872,7 +883,16 @@ const demo = {
   },
 };
 
+// un seul envoi à la fois par action : un double clic ne lance pas deux achats (le serveur refuse aussi le second)
+const INFLIGHT = new Set();
 async function call(path, body) {
+  if (!body) return callOnce(path, body);
+  const key = path + (body.objet || body.possession || body.id || body.entreprise || "");
+  if (INFLIGHT.has(key)) throw new Error("Un instant : l'action précédente est encore en cours.");
+  INFLIGHT.add(key);
+  try { return await callOnce(path, body); } finally { setTimeout(() => INFLIGHT.delete(key), 400); }
+}
+async function callOnce(path, body) {
   if (!API) return demo.call(path, body);
   const tok = store.get(LS_TOKEN);
   const r = await fetch(API + path, {
@@ -992,7 +1012,7 @@ function renderCity(v) {
     + (inv.length ? `<h2 style="font-size:16px;margin:14px 0 4px">Mettre en vente</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="ann-obj" style="flex:2;min-width:150px;padding:10px;border-radius:10px">${inv.map(x => `<option value="${esc(x.id)}">${esc(x.it.nom)}</option>`).join("")}</select>
         <input id="ann-prix" type="number" min="1" placeholder="prix (e-makuta)" style="flex:1;min-width:110px"><button class="mini fill" id="b-ann" type="button">Publier</button></div>` : "");
 }
-$("street").onclick = e => { const b = e.target.closest("[data-street]"); if (b) act("/api/petitboulot", { boulot: b.dataset.street }, v => `${v.boulot.nom} : +${mk(v.boulot.gain)}.`); };
+$("street").onclick = e => { const b = e.target.closest("[data-street]"); if (b) act("/api/petitboulot", { boulot: b.dataset.street }, v => `${v.boulot.nom} : +${mk(v.boulot.gain)}.` + (v.boulot.rembourse ? ` Dont ${mk(v.boulot.rembourse)} pour rembourser le dispensaire.` : "")); };
 $("home").onclick = e => {
   if (e.target.id === "b-leave") return act("/api/logement/quitter", {}, () => "Tu as rendu les clés.");
   const r = e.target.closest("[data-rent]"); if (r) return act("/api/logement/louer", { quartier: r.dataset.rent }, v => `Bienvenue chez toi à ${v.logement.actuel.quartier} !`);
@@ -1011,6 +1031,8 @@ function renderDash(v) {
   const T = v.tableau; if (!T) { $("dash-card").hidden = true; return; } $("dash-card").hidden = false;
   const O = v.atouts;
   $("pause-card").hidden = !v.pause;
+  $("sortie-card").hidden = !v.sortie;
+  if (v.sortie) { $("sortie-t").textContent = "🧭 " + v.sortie.titre + " : comment s'en sortir"; $("sortie-l").innerHTML = v.sortie.etapes.map(x => `<li>${esc(x)}</li>`).join(""); }
   const R = T.richesse, A = T.argent, P = T.proprietaire, N = v.perso.besoins, M = T.maturite;
   const row = (l, x, b) => `<div class="row"><span>${l}</span><span>${b ? "<b>" + x + "</b>" : x}</span></div>`;
   const bar = (l, n, inv) => { const g = inv ? 100 - n : n; return `<div class="need">${l} <b style="float:right">${n}</b><div class="bar"><i class="${g < 25 ? "low" : g < 50 ? "mid" : ""}" style="width:${n}%"></i></div></div>`; };
@@ -1457,7 +1479,7 @@ $("state").onclick = e => {
   if (d.vote) return act("/api/voter", { poste: d.poste, candidat: d.vote }, () => "A voté ! Ton vote est enregistré.");
   if (d.crime) return act("/api/crime", { crime: d.crime }, v => v.crime.attrape ? `La police t'a attrapé : amende de ${mk(v.crime.amende)}${v.crime.prison ? `, et ${v.crime.heures} heures de prison` : ""}.` : `Personne n'a rien vu : +${mk(v.crime.gain)}. Attention, la prochaine fois...`);
   if (b.id === "b-bail") return act("/api/caution", {}, () => "Caution payée : tu es libre.");
-  if (b.id === "b-care") return act("/api/soigner", {}, v => `Soigné pour ${mk(v.soins.prix)}${v.soins.assure ? " grâce à ton assurance" : ""}. Santé +${CARE.sante}.`);
+  if (b.id === "b-care") return act("/api/soigner", {}, v => v.soins.urgence ? `Soigné en urgence à crédit : ${mk(v.soins.dette)} à rembourser sur tes prochains gains.` : `Soigné pour ${mk(v.soins.prix)}${v.soins.assure ? " grâce à ton assurance" : ""}. Santé +${CARE.sante}.`);
   if (b.id === "b-call") return act("/api/telephone/appeler", {}, () => "Ta famille est contente de t'entendre !");
 };
 function renderTravel(v) {

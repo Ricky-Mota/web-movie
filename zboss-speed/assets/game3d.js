@@ -60,7 +60,7 @@
   const hemi = new THREE.HemisphereLight("#ffd0b0", "#5a3a2a", 0.75); scene.add(hemi);
   const sunLight = new THREE.DirectionalLight("#ffbe8a", 1.35);
   sunLight.castShadow = !MOBILE;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.mapSize.set(1024, 1024);   // ombres équilibrées (demandé le 27/11)
   Object.assign(sunLight.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 500 });
   sunLight.shadow.bias = -0.0006;
   sunLight.shadow.normalBias = 0.02;
@@ -874,6 +874,8 @@
     placeGroups.forEach(o => { const d = Math.hypot(o.x - focus.x, o.y - focus.y); o.g3.visible = d < 4200; if (d < nd) { nd = d; near = o; } if (o.flag && o.g3.visible) o.flag.rotation.y = Math.PI + Math.sin(t * 2 + o.x) * .15; if (o.g3.visible) animDoors(o, t); });
     const k = Math.floor(t / 7);
     ledBoards.forEach(q => { const d = Math.hypot(q.b.x - focus.x, q.b.y - focus.y); q.g.visible = d < 4200; if (!q.g.visible) return; q.fA.material = ADS[(q.b.i + k) % ADS.length]; q.fB.material = ADS[(q.b.i + k + 3) % ADS.length]; });
+    // nouvelle partie / retour au menu : les ballons des anciens matchs disparaissent (plus de ballons fantômes)
+    for (const [g, m] of balls) if (!(G.games || []).includes(g)) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); balls.delete(g); }
     (G.games || []).forEach(g => {
       let m = balls.get(g);
       if (!m) { m = new THREE.Mesh(new THREE.SphereGeometry(g.foot ? .11 : .12, 16, 12), new THREE.MeshStandardMaterial({ color: g.foot ? "#f4f4f2" : "#d9661f", roughness: .45 })); m.castShadow = !MOBILE; scene.add(m); balls.set(g, m); }

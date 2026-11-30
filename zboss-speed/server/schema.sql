@@ -457,3 +457,12 @@ CREATE TABLE IF NOT EXISTS pensees (personnage_id TEXT NOT NULL, jour TEXT NOT N
 -- code de la route : contraventions (feu rouge, vitesse, contrôle) et points retirés du permis
 CREATE TABLE IF NOT EXISTS permis_points (id TEXT PRIMARY KEY, personnage_id TEXT NOT NULL, type TEXT NOT NULL, points INTEGER NOT NULL, amende INTEGER NOT NULL, le INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS permis_points_p ON permis_points (personnage_id, le);
+
+-- dettes (audit du 30/11) : soins d'urgence à crédit au dispensaire public quand un blessé n'a pas d'argent.
+-- Remboursées toutes seules sur la moitié des gains suivants (petits boulots, salaires), sans intérêts.
+CREATE TABLE IF NOT EXISTS dettes (
+  personnage_id TEXT PRIMARY KEY,
+  montant INTEGER NOT NULL DEFAULT 0 CHECK (montant >= 0),
+  motif TEXT,
+  le INTEGER NOT NULL
+);

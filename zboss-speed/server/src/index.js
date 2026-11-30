@@ -3,6 +3,7 @@
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity,
   needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
+  attemptTransaction, EMERGENCY_CARE, debtWithheld, recoveryPlan, simulatedDepositBlocked,
   describeAction, ORDER_DONE, ORDERS, ORDERS_PER_DAY, ORDERS_CHECK_MS, dayKey, ordersToRun, cannotGiveOrder,
   PAY_METHODS, cannotDeposit, cannotWithdraw, maskPhone, withdrawUsd, COMMUNES, communeView, ROLES, drawRole, roleOf,
   streakStep, streakView, nightSummary, morningText, reminderText, kinHour,
@@ -325,6 +326,18 @@ const PUBLIC_IDS = [STATE_ID, ...PUBLIC_COMPANIES.map(c => c.id)];
 // garde-fou : placé juste après un débit conditionnel dans un db.batch, il annule tout le lot si ce débit n'a rien changé
 // (solde insuffisant, ou deux clics en même temps). Le lot étant une transaction, rien n'est payé ni livré à moitié.
 const GUARD = db => db.prepare(`INSERT OR REPLACE INTO garde (id, ok) VALUES (1, changes())`);
+// débit atomique standard : « retire cost si le solde suffit », suivi du garde-fou (tout le lot est annulé sinon)
+const debitSt = (db, pid, cost, set = "", binds = []) => [db.prepare(`UPDATE personnages SET makuta = makuta - ?${set ? ", " + set : ""} WHERE id = ? AND makuta >= ?`).bind(cost, ...binds, pid, cost), GUARD(db)];
+// remboursement automatique de la dette du dispensaire sur un gain (la moitié au plus)
+function debtSt(db, pid, gain, dette, now) {
+  const r = debtWithheld(gain, dette);
+  if (!r) return { r: 0, st: [] };
+  return { r, st: [
+    db.prepare(`UPDATE dettes SET montant = montant - ? WHERE personnage_id = ? AND montant >= ?`).bind(r, pid, r),
+    db.prepare(`UPDATE personnages SET makuta = makuta - ? WHERE id = ? AND changes() = 1`).bind(r, pid),
+    db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1`).bind(uid(), pid, STATE_ID, r, "remboursement : soins d'urgence au dispensaire", now),
+  ] };
+}
 const guardFailed = e => /CHECK constraint failed/i.test(String(e && e.message || e));
 const tx = (db, de, vers, montant, motif, now) => db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, ?, ?, ?, ?, ?)`).bind(uid(), de, vers, montant, motif, now);
 // salaires dus aux agents publics quand la caisse était vide : payés dès que l'argent rentre
@@ -561,6 +574,7 @@ async function loadCharacter(db, id) {
   const fin = await publicFinance(db, Date.now());
   const train = await db.prepare(`SELECT * FROM train_de_vie WHERE personnage_id = ?`).bind(id).first();
   const blessure = await db.prepare(`SELECT le, vitesse FROM blessures WHERE personnage_id = ?`).bind(id).first();
+  const dt = await db.prepare(`SELECT montant FROM dettes WHERE personnage_id = ?`).bind(id).first();
   const { results: campagnes } = await db.prepare(`SELECT c.*, e.nom AS entreprise, e.proprietaire_id, a.prenom || ' ' || a.nom AS ambassadeur FROM campagnes c JOIN entreprises e ON e.id = c.entreprise_id JOIN personnages a ON a.id = c.ambassadeur_id
       WHERE c.fin > ? AND (e.proprietaire_id = ? OR c.ambassadeur_id = ?) ORDER BY c.debut DESC LIMIT 20`).bind(Date.now(), id, id).all();
   const pub = await publicState(db);
@@ -592,7 +606,7 @@ async function loadCharacter(db, id) {
   const conjoint = p.conjoint_id ? await db.prepare(`SELECT p.prenom, p.nom, p.sexe, c.pseudo FROM personnages p LEFT JOIN comptes c ON c.id = p.compte_id WHERE p.id = ?`).bind(p.conjoint_id).first() : null;
   const { results: dmIn } = await db.prepare(`SELECT d.id, d.le, p.prenom, p.nom, p.sexe, c.pseudo FROM demandes_mariage d JOIN personnages p ON p.id = d.de_id LEFT JOIN comptes c ON c.id = p.compte_id WHERE d.vers_id = ? AND d.statut = 'attente' ORDER BY d.le DESC`).bind(id).all();
   const { results: dmOut } = await db.prepare(`SELECT d.id, d.le, p.prenom, p.nom, c.pseudo FROM demandes_mariage d JOIN personnages p ON p.id = d.vers_id LEFT JOIN comptes c ON c.id = p.compte_id WHERE d.de_id = ? AND d.statut = 'attente' ORDER BY d.le DESC`).bind(id).all();
-  return { blessure, origine, flux, logement, lastStreet: lastStreet && lastStreet.le, annonces, reputation, couple: { conjoint, recues: dmIn, envoyees: dmOut }, p, tal, inv, dep, ret, gui, job, lastShift: last && last.le, enr, dip: dip.map(d => d.formation_id), ptsPermis, kids, par, sibs, ent, aVendre, offres, boss, comptes, cand, pub, elec, policiers: pol.n, casier,
+  return { blessure, dette: dt ? dt.montant : 0, origine, flux, logement, lastStreet: lastStreet && lastStreet.le, annonces, reputation, couple: { conjoint, recues: dmIn, envoyees: dmOut }, p, tal, inv, dep, ret, gui, job, lastShift: last && last.le, enr, dip: dip.map(d => d.formation_id), ptsPermis, kids, par, sibs, ent, aVendre, offres, boss, comptes, cand, pub, elec, policiers: pol.n, casier,
     consignes: { jour, liste: ord.map(o => o.ordre), journal }, mouvements: mv, notifications: notif.n, fid, motsRecus, motsEnvoyes, objectifs, mandat, dus: dus.n, fin, train, campagnes };
 }
 // ce que mesurent les objectifs de vie
@@ -759,6 +773,7 @@ async function thoughtOfDay(env, db, compte, ch, now) {
   return { texte, ia: source === "ia", jour };
 }
 function view(compte, ch, now) { const v = viewBase(compte, ch, now); v.objectifs = goalsView(ch.objectifs || [], goalFacts(ch)); v.salaireDu = ch.dus || 0;
+  v.dette = ch.dette || 0; v.sortie = CLOCK.pause ? null : recoveryPlan({ makuta: ch.p.makuta, energie: needsAt({ hunger: ch.p.faim, energy: ch.p.energie, happiness: ch.p.bonheur, health: ch.p.sante, updatedAt: ch.p.maj_le }, now).energy, age: ageYears(ch.p.ne_le, now), blesse: !!ch.blessure, prison: inPrison(ch.p.prison_jusqu, now), dette: ch.dette || 0, lastStreet: ch.lastStreet, now });
   if (ch.fin) v.etat.finances = { tresor: ch.fin.tresor, impotsJour: ch.fin.impotsJour, salairesJour: ch.fin.salairesJour, arrieres: ch.fin.arrieres, societes: ch.fin.societes, tva: LAWS.tva };
   v.promo = { prix: PROMO_PRICE, maxJours: PROMO_MAX_DAYS };
   v.train = livingView(ch.train || {}, ch.p.makuta, ageYears(ch.p.ne_le, now));
@@ -1130,7 +1145,7 @@ const worker = {
     try {
       if (url.pathname === "/api/sante") return json(h, 200, { ok: true, jeu: "2 Life" });
       await loadSettings(db, now);
-      if (url.pathname === "/api/reglages" && req.method === "GET") return json(h, 200, { reglages: { ...SET } });
+      if (url.pathname === "/api/reglages" && req.method === "GET") return json(h, 200, { reglages: { ...SET }, lance: !CLOCK.pause });
 
       if (url.pathname === "/api/push/cle" && req.method === "GET") return json(h, 200, { cle: (await vapidKeys(env, db)).publique });
       // site servi par ce Worker : config.js pointe vers l'API du même domaine (mode réel, pas démo)
@@ -1633,7 +1648,7 @@ const worker = {
         const recent = ch.casier.filter(x => x.le > now - RECIDIVE.jours * 864e5).length;
         const sn = sentence(cr, p.makuta, recent), until = sn.prison ? now + PRISON_HOURS * 36e5 : null;
         await db.batch([
-          db.prepare(`UPDATE personnages SET makuta = makuta - ?, bonheur = MAX(0, bonheur - 10), prison_jusqu = COALESCE(?, prison_jusqu) WHERE id = ?`).bind(sn.amende, until, p.id),
+          db.prepare(`UPDATE personnages SET makuta = MAX(0, makuta - ?), bonheur = MAX(0, bonheur - 10), prison_jusqu = COALESCE(?, prison_jusqu) WHERE id = ?`).bind(sn.amende, until, p.id),
           db.prepare(`INSERT INTO infractions (id, personnage_id, type, amende, prison_heures, le) VALUES (?, ?, ?, ?, ?, ?)`).bind(uid(), p.id, cr.id, sn.amende, sn.heures, now),
           ...taxTo(db, p.id, sn.amende, "amende (police) : " + cr.nom, now),
           repSt(db, p.id, REP.crimeAttrape + (sn.prison ? REP.prison : 0), now),
@@ -1674,14 +1689,15 @@ const worker = {
         await settle(db, p, now);
         const j = STREET_JOBS.find(x => x.id === body.boulot), no = injuredBlocks(ch.blessure) || cannotStreetJob(j, ageYears(p.ne_le, now), p.energie, ch.lastStreet, now);
         if (no) return fail(h, 409, no);
-        const gain = j.gain[0] + Math.floor(Math.random() * (j.gain[1] - j.gain[0] + 1));
+        const gain = j.gain[0] + Math.floor(Math.random() * (j.gain[1] - j.gain[0] + 1)), dbt = debtSt(db, p.id, gain, ch.dette, now);
         await db.batch([
           db.prepare(`UPDATE personnages SET makuta = makuta + ?, energie = MAX(0, energie - ?) WHERE id = ?`).bind(gain, j.energie, p.id),
+          ...dbt.st,
           db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, NULL, ?, ?, ?, ?)`).bind(uid(), p.id, gain, "petit boulot : " + j.nom, now),
           db.prepare(`INSERT INTO activites (id, personnage_id, activite, score, resultat, le) VALUES (?, ?, ?, ?, ?, ?)`).bind(uid(), p.id, "boulot:" + j.id, gain, "", now),
           matSt(db, p.id, MATURITY_GAIN.petitboulot),
         ]);
-        return json(h, 200, { boulot: { nom: j.nom, gain }, ...view(compte, await loadCharacter(db, p.id), now) });
+        return json(h, 200, { boulot: { nom: j.nom, gain, rembourse: dbt.r }, ...view(compte, await loadCharacter(db, p.id), now) });
       }
       // ---- logement : louer ou acheter sa parcelle
       if ((url.pathname === "/api/logement/louer" || url.pathname === "/api/logement/acheter") && req.method === "POST") {
@@ -1787,9 +1803,10 @@ const worker = {
       if (url.pathname === "/api/manger" && req.method === "POST") {
         await settle(db, p, now);
         const prix = Math.round(FOOD.prix * repDiscount(ch.reputation));   // prix d'ami pour les gens respectés
-        if (p.makuta < prix) return fail(h, 409, "Pas assez d'e-makuta pour un repas.");
+        const noMoney = attemptTransaction({ cost: prix, makuta: p.makuta, category: "nourriture", label: "un repas" });
+        if (noMoney) return fail(h, 409, noMoney);
         await db.batch([
-          db.prepare(`UPDATE personnages SET makuta = makuta - ?, faim = MIN(100, faim + ?) WHERE id = ? AND makuta >= ?`).bind(prix, FOOD.faim, p.id, prix), GUARD(db),
+          ...debitSt(db, p.id, prix, "faim = MIN(100, faim + ?)", [FOOD.faim]),
           ...await payToCompany(db, "maquis", p.id, prix, "repas au maquis", now),
         ]);
         const again = await loadCharacter(db, p.id);
@@ -1817,7 +1834,9 @@ const worker = {
         if (item.type !== "nourriture" && !item.jetable) {
           // un vêtement acheté est porté tout de suite (il remplace celui du même emplacement)
           if (item.slot) st.push(db.prepare(`UPDATE possessions SET porte = 0 WHERE proprietaire_id = ? AND objet_id IN (${SHOP.filter(x => x.slot === item.slot).map(() => "?").join(",")})`).bind(p.id, ...SHOP.filter(x => x.slot === item.slot).map(x => x.id)));
-          st.push(db.prepare(`INSERT INTO possessions (id, proprietaire_id, objet_id, acquis_le, porte) VALUES (?, ?, ?, ?, ?)`).bind(uid(), p.id, item.id, now, item.slot ? 1 : 0));
+          // objet unique (véhicule, moustiquaire, meuble) : deux clics en même temps n'en livrent qu'un, et ne paient qu'une fois
+          if (item.unique || item.type === "meuble") st.push(db.prepare(`INSERT INTO possessions (id, proprietaire_id, objet_id, acquis_le, porte) SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM possessions WHERE proprietaire_id = ? AND objet_id = ?)`).bind(uid(), p.id, item.id, now, item.slot ? 1 : 0, p.id, item.id), GUARD(db));
+          else st.push(db.prepare(`INSERT INTO possessions (id, proprietaire_id, objet_id, acquis_le, porte) VALUES (?, ?, ?, ?, ?)`).bind(uid(), p.id, item.id, now, item.slot ? 1 : 0));
         }
         await db.batch(st);
         return json(h, 200, view(compte, await loadCharacter(db, p.id), now));
@@ -1909,6 +1928,7 @@ const worker = {
           db.prepare(`INSERT INTO activites (id, personnage_id, activite, score, resultat, le) VALUES (?, ?, ?, ?, ?, ?)`).bind(uid(), p.id, "travail:" + job.id, pay.montant, pay.bonus ? "bonus talent" : "", now),
           matSt(db, p.id, MATURITY_GAIN.travail),
         ];
+        const dbt = debtSt(db, p.id, pay.montant - pay.famille - pay.impot, ch.dette, now); st.push(...dbt.st); if (dbt.r) pay.rembourse = dbt.r;
         await db.batch(st.filter(x => x));
         return json(h, 200, { paie: pay, ...view(compte, await loadCharacter(db, p.id), now) });
       }
@@ -2016,7 +2036,21 @@ const worker = {
         await settle(db, p, now);
         if (p.sante >= 95 && !ch.blessure) return fail(h, 409, "Tu es en bonne santé, pas besoin de soins.");
         const c = careCost(p.assure_jusqu, p.assureur, now, (await ledger(db, [STATE_ID]))[STATE_ID] >= CARE.prix ? LAWS.budget.sante : 0);   // part de l'État si le Trésor peut payer
-        if (p.makuta < c.prix) return fail(h, 409, `Les soins coûtent ${fmtMakuta(c.prix)}.`);
+        if (p.makuta < c.prix && ch.blessure) {
+          // sortie de crise : blessé et sans argent, il est soigné en urgence au dispensaire public, à crédit
+          const due = c.prix - p.makuta;
+          await db.batch([
+            ...(p.makuta > 0 ? debitSt(db, p.id, p.makuta) : []),
+            db.prepare(`UPDATE personnages SET sante = MIN(100, sante + ?) WHERE id = ?`).bind(EMERGENCY_CARE.sante, p.id),
+            ...(p.makuta > 0 ? await payToCompany(db, "pharmacie", p.id, p.makuta, "soins d'urgence (acompte)", now) : []),
+            db.prepare(`INSERT INTO dettes (personnage_id, montant, motif, le) VALUES (?, ?, ?, ?) ON CONFLICT(personnage_id) DO UPDATE SET montant = montant + excluded.montant, le = excluded.le`).bind(p.id, due, "soins d'urgence au dispensaire", now),
+            db.prepare(`DELETE FROM blessures WHERE personnage_id = ?`).bind(p.id),
+            db.prepare(`INSERT INTO mouvements (id, personnage_id, icone, texte, par_consigne, le) VALUES (?, ?, '🩹', ?, 0, ?)`).bind(uid(), p.id, `${p.prenom} a été soigné${p.sexe === "F" ? "e" : ""} en urgence au dispensaire, à crédit : ${fmtMakuta(due)} à rembourser sur ses prochains gains.`, now),
+          ]);
+          return json(h, 200, { soins: { ...c, urgence: true, dette: due }, ...view(compte, await loadCharacter(db, p.id), now) });
+        }
+        const noMoney = attemptTransaction({ cost: c.prix, makuta: p.makuta, category: "soin", label: "les soins" });
+        if (c.prix > 0 && noMoney) return fail(h, 409, noMoney);
         await db.batch([
           db.prepare(`UPDATE personnages SET makuta = makuta - ?, sante = MIN(100, sante + ?) WHERE id = ? AND makuta >= ?`).bind(c.prix, CARE.sante, p.id, c.prix), GUARD(db),
           ...(c.prix > 0 ? await payToCompany(db, "pharmacie", p.id, c.prix, "soins au centre de santé", now) : []),
@@ -2138,7 +2172,7 @@ const worker = {
         if (c < 1) return fail(h, 409, "La caisse est vide pour l'instant. Reviens plus tard.");
         const impot = Math.round(c * TAX.recettes);   // impôt sur les recettes (DGI)
         await db.batch([
-          db.prepare(`UPDATE entreprises SET caisse = caisse - ? WHERE id = ?`).bind(c, e.id),
+          db.prepare(`UPDATE entreprises SET caisse = caisse - ? WHERE id = ? AND caisse >= ?`).bind(c, e.id, c), GUARD(db),   // double clic : la caisse n'est vidée qu'une fois
           db.prepare(`UPDATE personnages SET makuta = makuta + ? WHERE id = ?`).bind(c - impot, p.id),
           db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, ?, ?, ?, ?, ?)`).bind(uid(), e.id, p.id, c, "recettes : " + e.nom, now),
           ...taxTo(db, p.id, impot, "impôt 10 % sur les recettes (DGI) : " + e.nom, now),
@@ -2161,11 +2195,12 @@ const worker = {
         if (ageYears(p.ne_le, now) < 18) return fail(h, 409, "Il faut avoir 18 ans pour acheter une entreprise.");
         if (p.makuta < e.en_vente) return fail(h, 409, `Il te faut ${fmtMakuta(e.en_vente)}.`);
         const c = companyAccrue(e, now).caisse; // l'ancien patron garde les recettes déjà gagnées
+        // l'entreprise change de main d'abord (une seule fois, même si deux acheteurs cliquent ensemble), puis l'acheteur paie
         const [pay] = await db.batch([
+          db.prepare(`UPDATE entreprises SET proprietaire_id = ?, en_vente = NULL, caisse = 0, maj_le = ?, capital = ? WHERE id = ? AND en_vente = ? AND proprietaire_id = ?`).bind(p.id, now, e.en_vente, e.id, e.en_vente, e.proprietaire_id), GUARD(db),
           db.prepare(`UPDATE personnages SET makuta = makuta - ? WHERE id = ? AND makuta >= ?`).bind(e.en_vente, p.id, e.en_vente), GUARD(db),
-          db.prepare(`UPDATE personnages SET makuta = makuta + ? WHERE id = ? AND changes() = 1`).bind(e.en_vente + c, e.proprietaire_id),
-          db.prepare(`UPDATE entreprises SET proprietaire_id = ?, en_vente = NULL, caisse = 0, maj_le = ?, capital = ? WHERE id = ? AND en_vente = ? AND changes() = 1`).bind(p.id, now, e.en_vente, e.id, e.en_vente),
-          db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1`).bind(uid(), p.id, e.proprietaire_id, e.en_vente, "rachat : " + e.nom, now),
+          db.prepare(`UPDATE personnages SET makuta = makuta + ? WHERE id = ?`).bind(e.en_vente + c, e.proprietaire_id),
+          db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, ?, ?, ?, ?, ?)`).bind(uid(), p.id, e.proprietaire_id, e.en_vente, "rachat : " + e.nom, now),
           ...(c > 0 ? [db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT proprietaire_id FROM entreprises WHERE id = ?) = ?`).bind(uid(), e.id, e.proprietaire_id, c, "recettes : " + e.nom, now, e.id, p.id)] : []),
         ]);
         if (!pay.meta.changes) return fail(h, 409, "Pas assez d'e-makuta.");
@@ -2177,7 +2212,7 @@ const worker = {
         if (!item) return fail(h, 404, "Objet introuvable.");
         const gain = Math.floor(item.prix * RESELL_RATE);
         await db.batch([
-          db.prepare(`DELETE FROM possessions WHERE id = ? AND proprietaire_id = ?`).bind(own.id, p.id),
+          db.prepare(`DELETE FROM possessions WHERE id = ? AND proprietaire_id = ?`).bind(own.id, p.id), GUARD(db),   // double clic : l'objet n'est vendu (et payé) qu'une fois
           db.prepare(`UPDATE annonces SET statut = 'retiree' WHERE possession_id = ? AND statut = 'ouverte'`).bind(own.id),
           db.prepare(`UPDATE personnages SET makuta = makuta + ? WHERE id = ?`).bind(gain, p.id),
           db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, NULL, ?, ?, ?, ?)`).bind(uid(), p.id, gain, "revente : " + item.nom, now),
@@ -2263,6 +2298,7 @@ const worker = {
         const o = OFFERS.find(x => x.id === body.offre && x.type === "investissement");
         if (!o) return fail(h, 400, "Offre inconnue.");
         if (REAL_MONEY) return fail(h, 501, "Le paiement réel passe par le partenaire agréé.");
+        { const no = simulatedDepositBlocked(); if (no) return fail(h, 409, no); }
         const mk = o.usd * USD_UNITS;
         await db.batch([
           db.prepare(`INSERT INTO depots (id, compte_id, offre, usd, makuta, simule, le) VALUES (?, ?, ?, ?, ?, 1, ?)`).bind(uid(), compte.id, o.id, o.usd, mk, now),
@@ -2277,6 +2313,7 @@ const worker = {
         const usdIn = Math.round(Number(body.usd) * 100) / 100, no = cannotDeposit(body.moyen, usdIn, body.telephone);
         if (no) return fail(h, 400, no);
         const mk = Math.round(usdIn * USD_UNITS), num = maskPhone(body.telephone);
+        if (!REAL_MONEY) { const no = simulatedDepositBlocked(); if (no) return fail(h, 409, no); }   // pas d'argent gratuit une fois le jeu lancé
         if (REAL_MONEY) {
           // argent réel : on enregistre une demande, la passerelle confirme plus tard par /api/paiement/notification
           if (!payConfigured(env)) return fail(h, 503, "Le paiement réel n'est pas encore branché.");

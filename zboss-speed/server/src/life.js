@@ -213,8 +213,43 @@ export function cannotBuy(item, makuta, age, owned = []) {
   if (item.unique && owned.includes(item.id)) return "Tu l'as déjà.";
   if (item.minAge && age < item.minAge) return `Réservé aux ${item.minAge} ans et plus.`;
   if (item.maxAge && age > item.maxAge) return "Cet article est pour les tout-petits.";
-  if (makuta < item.prix) return "Pas assez d'e-makuta.";
+  return attemptTransaction({ cost: item.prix, makuta, category: item.type, label: item.nom });
+}
+
+// ---------------------------------------------------------------- garde économique centrale (audit du 30/11)
+// Une seule règle pour tout ce qui se paie (nourriture, soins, habits, téléphone, études, sport, véhicules, services) :
+// - avant le lancement (temps arrêté), rien ne se vend ni ne se consomme ;
+// - après le lancement, rien n'est gratuit : le prix doit être > 0 et le solde suffisant.
+// Le serveur applique ensuite le débit de façon atomique (débit conditionnel + garde-fou dans le même lot).
+export const PAID_CATEGORIES = ["nourriture", "soin", "vetement", "telephone", "etudes", "sport", "vehicule", "meuble", "service", "logement"];
+export function attemptTransaction({ cost, makuta, category = "service", label = "", paused = CLOCK.pause } = {}) {
+  if (paused) return PRELAUNCH_TEXT;
+  const c = Math.round(Number(cost));
+  if (!(c > 0) && PAID_CATEGORIES.includes(category)) return "Rien n'est gratuit : prix invalide.";
+  const m = Math.floor(Number(makuta) || 0);
+  if (m < c) return `Pas assez d'e-makuta${label ? " pour " + label.toLowerCase() : ""} : il faut ${fmtMakuta(c)}, tu as ${fmtMakuta(m)} (il manque ${fmtMakuta(c - m)}). Fais un petit boulot ou travaille pour gagner le reste.`;
   return null;
+}
+// sortie de crise : un joueur blessé sans argent est soigné en urgence au dispensaire public, à crédit.
+// La dette est remboursée toute seule sur ses gains suivants (la moitié de chaque gain), sans intérêts.
+export const EMERGENCY_CARE = { sante: 15, retenue: 0.5 };
+export function debtWithheld(gain, dette) { return Math.max(0, Math.min(Math.floor(Number(dette) || 0), Math.floor(gain * EMERGENCY_CARE.retenue))); }
+// ce qu'un joueur à court d'argent peut faire tout de suite (affiché dans « Ma vie »)
+export function recoveryPlan({ makuta = 0, energie = 0, age = 0, blesse = false, prison = false, dette = 0, lastStreet = null, now = Date.now() } = {}) {
+  if (makuta >= 60 && !blesse) return null;
+  const steps = [];
+  if (prison) steps.push("Attendre la fin de la garde à vue (ou payer la caution).");
+  if (blesse) steps.push(makuta >= CARE.prix ? "Se soigner au centre de santé." : "Aller au centre de santé : sans argent, il sera soigné en urgence à crédit.");
+  const j = STREET_JOBS.filter(x => age >= x.minAge).sort((a, b) => a.energie - b.energie)[0];
+  if (j && !blesse) {
+    const wait = lastStreet && now - lastStreet < STREET_COOLDOWN_H * 36e5 ? Math.ceil((lastStreet + STREET_COOLDOWN_H * 36e5 - now) / 6e4) : 0;
+    steps.push(energie < j.energie ? `Se reposer environ ${Math.ceil((j.energie - energie) / 12 * 60)} min (l'énergie remonte toute seule), puis faire un petit boulot (${j.nom.toLowerCase()}).`
+      : wait ? `Petit boulot possible dans ${wait} min (${j.nom.toLowerCase()}).` : `Faire un petit boulot tout de suite : ${j.nom.toLowerCase()} (${fmtMakuta(j.gain[0])} à ${fmtMakuta(j.gain[1])}).`);
+  }
+  if (age < 10) steps.push("Trop petit pour travailler : ce sont les parents qui paient l'entretien.");
+  steps.push(`Manger un repas simple (${fmtMakuta(food().prix)}) avant de dépenser pour autre chose.`);
+  if (dette > 0) steps.push(`Dette au dispensaire : ${fmtMakuta(dette)}, remboursée sur la moitié de ses prochains gains.`);
+  return { titre: blesse ? "Blessé et à court d'argent" : "Presque plus d'argent", etapes: steps };
 }
 
 // ---------------------------------------------------------------- argent réel (SIMULATION)
@@ -1060,11 +1095,14 @@ export const SETTINGS = [
   { id: "police", label: "Efficacité de la police", aide: "Chance d'être attrapé après un délit.", min: 0.25, max: 3 },
   { id: "destin", label: "Fréquence des événements", aide: "Paludisme, pluie, cadeaux… 0 = aucun.", min: 0, max: 3 },
   { id: "ia", label: "Pensées écrites par l'IA", aide: "0 = textes écrits à la main seulement. 1 = une petite IA écrit la pensée du jour (elle ne décide rien).", min: 0, max: 1 },
+  { id: "depots", label: "Dépôts simulés après le lancement", aide: "0 = après le lancement, on ne peut plus créer d'e-makuta gratuitement au guichet (tant que l'argent réel n'est pas branché). 1 = autorisés (tests).", min: 0, max: 1, def: 0 },
 ];
-export const SET = Object.fromEntries(SETTINGS.map(s => [s.id, 1]));
+export const SET = Object.fromEntries(SETTINGS.map(s => [s.id, s.def ?? 1]));
+// argent créé sans paiement réel : possible avant le lancement (préinscription), bloqué après sauf si l'admin l'autorise
+export function simulatedDepositBlocked() { return !REAL_MONEY && !CLOCK.pause && !SET.depots ? "Le jeu est lancé : on ne peut plus ajouter d'e-makuta sans vrai paiement. Le paiement réel (Mobile Money) arrive bientôt ; en attendant, gagne ton argent en travaillant." : null; }
 const BASE = { shop: SHOP.map(x => x.prix) };
 export function applySettings(o = {}) {
-  for (const s of SETTINGS) { const v = Number(o[s.id]); SET[s.id] = Number.isFinite(v) ? Math.min(s.max, Math.max(s.min, v)) : 1; }
+  for (const s of SETTINGS) { const v = o[s.id] == null ? NaN : Number(o[s.id]); SET[s.id] = Number.isFinite(v) ? Math.min(s.max, Math.max(s.min, v)) : (s.def ?? 1); }
   SHOP.forEach((x, i) => { x.prix = Math.max(1, Math.round(BASE.shop[i] * SET.prix)); });
   JOBS.forEach(j => { if (j.base == null) j.base = j.salaire; j.salaire = Math.max(1, Math.round(j.base * SET.salaires)); });   // base gardée sur chaque métier (des métiers sont ajoutés plus bas)
   return { ...SET };

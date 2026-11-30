@@ -1481,7 +1481,7 @@
       return;
     }
     if (d.bench && d.flirt) { /* traité plus haut */ }
-    if (d.home && d.eat) { G.me.faim = 15; note(G.me.conjoint ? "🍲 Il dîne à la maison avec sa femme, " + G.me.conjoint.split(" ")[0] + "." : "🍲 Il mange à la maison avec la famille (gratuit)."); }
+    if (d.home && d.eat) { if (pay(HOME_MEAL, "provisions pour le repas à la maison")) { G.me.faim = 15; note(G.me.conjoint ? "🍲 Il dîne à la maison avec sa femme, " + G.me.conjoint.split(" ")[0] + "." : "🍲 Il mange à la maison avec la famille (il paie sa part des provisions)."); } else note("🍽️ Plus de provisions à la maison et pas d'argent : il devra faire un petit boulot demain matin.", "alert"); }
     if (d.home) { A.phase = "home"; A.doing = "À la maison : il se repose"; msg("🏠 Ton personnage est rentré à la maison. Il se repose.", 3.5, "ok"); enterHome(); return; }
     const o = d.place, t = o && o.type;
     if (d.work) { note("💼 Il arrive au travail : " + d.nom + ".");
@@ -1809,7 +1809,10 @@
   const LIVE_CLOCK = WALK && !!window.TWO_LIFE_API;
   // réglages de l'admin : en ligne lus sur le serveur, en démo gardés dans ce navigateur
   let RG = {}; try { RG = JSON.parse(localStorage.getItem("twolife_reglages") || "{}"); } catch (e) { }
-  if (window.TWO_LIFE_API) fetch(window.TWO_LIFE_API.replace(/\/$/, "") + "/api/reglages").then(r => r.json()).then(j => { if (j && j.reglages) RG = j.reglages; }).catch(() => { });
+  // en ligne : avant le clic « Lancer le jeu » de l'admin, le temps est arrêté (rien ne baisse, rien ne se paie, comme sur le serveur).
+  // En démo (sans serveur), la ville tourne comme un bac à sable : l'économie y est toujours active.
+  let PAUSED_ECO = !!window.TWO_LIFE_API;
+  if (window.TWO_LIFE_API) fetch(window.TWO_LIFE_API.replace(/\/$/, "") + "/api/reglages").then(r => r.json()).then(j => { if (j && j.reglages) RG = j.reglages; PAUSED_ECO = !(j && j.lance); }).catch(() => { PAUSED_ECO = false; });
   const kinNow = () => { const d = new Date(Date.now() + 3600e3); return { h: d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600, day: Math.floor((Date.now() + 3600e3) / 864e5) }; };
   const hh = h => String(Math.floor(h)).padStart(2, "0") + ":" + String(Math.floor((h % 1) * 60)).padStart(2, "0");
   const ACTS = [
@@ -1836,8 +1839,10 @@
   // journal du jour : tout ce que fait le personnage, à relire
   function note(t, kind) { const me = G.me; me.journal.unshift({ h: hh(G.hour), d: G.day, t }); me.journal = me.journal.slice(0, 60); msg(t, 5, kind || ""); saveMe(); }
   function saveMe() { lsSet("twolife_moi_ville", JSON.stringify(G.me)); }
-  function pay(n, what) { const me = G.me; n = Math.max(1, Math.round(n * (RG.prix || 1))); if (me.argent < n) return false; me.argent -= n; if (what) note("💸 −" + n + " e-makuta : " + what); return true; }
-  function earn(n, what) { G.me.argent += n; note("💰 +" + n + " e-makuta : " + what, "ok"); }
+  // garde économique de la ville 3D : tout se paie (prix toujours ≥ 1), sauf avant le lancement où le temps est arrêté
+  function pay(n, what) { const me = G.me; if (PAUSED_ECO) return true; n = Math.max(1, Math.round(n * (RG.prix || 1))); if (!(me.argent >= n)) return false; me.argent -= n; if (what) note("💸 −" + n + " e-makuta : " + what); return true; }
+  function earn(n, what) { if (PAUSED_ECO) return; G.me.argent += n; note("💰 +" + n + " e-makuta : " + what, "ok"); }
+  const HOME_MEAL = 3;   // provisions de la maison (riz, huile, pondu) : rien n'est gratuit après le lancement
   // réputation : le quartier se souvient de ce qu'il fait (−100 à +100)
   function repute(d, why) {
     const me = G.me, b = me.rep || 0; me.rep = Math.max(-100, Math.min(100, b + d));
@@ -1878,6 +1883,7 @@
   // besoins : la faim monte avec les heures, la fatigue avec la marche
   function needsStep(dh) {
     const me = G.me; if (!me) return;
+    if (PAUSED_ECO) return;   // avant le lancement : rien ne baisse
     me.faim = Math.min(100, me.faim + dh * (G.phase === "nuit" ? 1.5 : 5.5) * (RG.faim || 1));
     if (me.faim >= 100) G.energy = Math.max(0, G.energy - dh * 8);
     if (me.faim >= 70 && !(G.hungryMsgT > G.t)) { G.hungryMsgT = G.t + 40; msg("🍽️ Ton personnage a faim (" + Math.round(me.faim) + " %).", 3); }
@@ -2015,10 +2021,11 @@
     if (G.energy < 30) return { a: ACT("repos"), why: "il est fatigué" };
     const likes = g => me.gouts.some(x => x.includes(g));
     if (me.faim >= 60) {
-      if (me.argent >= 4) return { a: ACT("manger"), why: "il a faim" };
+      if (me.argent >= 4 || PAUSED_ECO) return { a: ACT("manger"), why: "il a faim" };
       if (me.honnete < 35 && rand() < .6) return { a: ACT("vol"), why: "il a faim et plus un franc en poche" };
       if (h < 18 && rand() < .5) return { a: ACT("petitboulot"), why: "il a faim et plus d'argent : il cherche un petit boulot" };
-      return { a: ACT("repos"), why: "il a faim mais pas d'argent : il rentre manger chez lui" };
+      if (h >= 6 && h < 20) return { a: ACT("petitboulot"), why: "il a faim et plus d'argent : il doit gagner de quoi manger" };   // sortie de crise : jamais bloqué
+      return { a: ACT("repos"), why: "il a faim mais plus d'argent : il dort et ira faire un petit boulot au réveil" };
     }
     if (me.argent < 12 && me.honnete < 30) add("vol", 3, "il manque d'argent et n'a pas beaucoup de scrupules");
     if (me.argent < 15 && me.honnete >= 30 && h < 18) add("petitboulot", 5, "il n'a presque plus d'argent : il cherche un petit boulot");
@@ -2648,7 +2655,7 @@
       q.doing = M.has("chauffe-eau") ? "prend une douche chaude" : "se lave à l'eau froide, au seau et au gobelet";
       go(84, -4, Math.PI, () => { q.state = "idle"; q.wait = 14; me.douche = G.day; G.energy = Math.min(100, G.energy + (M.has("chauffe-eau") ? 6 : 3)); }); return;
     }
-    if (hungry || (A && A.dest && A.dest.eat)) { q.doing = "mange à table"; go(32, 13, Math.PI / 2, () => { q.state = "sit"; q.wait = 25 + rand() * 15; if (G.me) G.me.faim = Math.min(G.me.faim, 15); if (A && A.dest) A.dest.eat = false; }); return; }
+    if ((hungry || (A && A.dest && A.dest.eat)) && G.me && G.me.argent >= HOME_MEAL) { q.doing = "mange à table"; go(32, 13, Math.PI / 2, () => { q.state = "sit"; q.wait = 25 + rand() * 15; if (A && A.dest && A.dest.eat) A.dest.eat = false; else if (G.me && pay(HOME_MEAL, "provisions pour le repas à la maison")) G.me.faim = Math.min(G.me.faim, 15); }); return; }
     const k = (q.n = (q.n || 0) + 1) % 6;
     if (k === 4) { q.doing = "va aux toilettes"; go(76, 8, -Math.PI / 2, () => { q.state = "sit"; q.wait = 10; }); return; }
     if (k === 1) { q.doing = "regarde la télé dans le salon"; go(-48, 20, Math.PI, () => { q.state = "sit"; q.wait = 30 + rand() * 20; }); }
