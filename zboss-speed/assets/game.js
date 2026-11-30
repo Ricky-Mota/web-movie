@@ -482,6 +482,8 @@
     }
     // ---- musique congolaise composée par le jeu (aucun enregistrement d'artiste) : rumba lente ou ndombolo rapide.
     // Batterie (grosse caisse, caisse claire, charleston « tcha-tcha »), basse, guitare solo « sebene » en arpèges rapides.
+    // titres inventés des morceaux composés par le jeu (orchestre fictif : aucun artiste réel)
+    const SONGS = { rumba: ["Bolingo ya Kin", "Mama Elikya", "Nzela ya Mboka", "Kitoko na ngai", "Lisanga ya bandeko", "Ebale ya Kongo"], ndombolo: ["Bina na ngai", "Kin ezali kitoko", "Esengo ya butu", "Zekete ya Matonge", "Mokili mobimba", "Tango ya ndombolo"], soukous: ["Sebene ya Gombe", "Makasi na makasi", "Kombo na ngai", "Soukous ya Lingwala", "Moto ya bilanga"] };
     let mus = null, NOISE = null; const TRACK = { el: null, i: 0, now: null };
     const PROG = [[0, 4, 7], [5, 9, 12], [7, 11, 14], [5, 9, 12]];   // I – IV – V – IV, la grille classique de la rumba
     const STY = { soukous: { bpm: 140, kick: [0, 8], snare: [4, 12], hat: 1, bass: [[0, 0], [3, 7], [6, 12], [8, 0], [11, 7], [14, 12]], lead: 1 }, ndombolo: { bpm: 132, kick: [0, 4, 8, 12], snare: [4, 12, 14], hat: 1, bass: [[0, 0], [6, 7], [8, 12], [11, 7], [14, 4]], lead: 1 }, rumba: { bpm: 104, kick: [0, 10], snare: [8], hat: 2, bass: [[0, 0], [6, 7], [10, 12], [12, 7]], lead: 2 } };
@@ -491,7 +493,7 @@
     function musStep(st, i, t) {
       const bar = Math.floor(i / 16) % 4, k = i % 16, ch = PROG[bar], d = mus.bus;
       // nouveau morceau toutes les 16 mesures : autre tonalité, comme une radio qui enchaîne les titres
-      if (i % 256 === 0) mus.root = [196, 220, 174.6, 233.1, 207.7][(Math.random() * 5) | 0];
+      if (i % 256 === 0) { mus.root = [196, 220, 174.6, 233.1, 207.7][(Math.random() * 5) | 0]; mus.song = SONGS[mus.style][(Math.random() * SONGS[mus.style].length) | 0]; }
       const root = mus.root || 196, semi = n => Math.pow(2, n / 12);
       if (st.kick.includes(k)) kick(t, .5, d);
       if (st.snare.includes(k)) hit(t, k === 14 ? .12 : .22, .12, 1800, "bandpass", d);
@@ -511,6 +513,8 @@
     }
     return {
       init, get muted() { return muted; }, get track() { return TRACK.now || null; },
+      // ce qui passe en ce moment (pour le bandeau « En ce moment »)
+      nowPlaying() { if (muted) return null; if (TRACK.el && !TRACK.el.paused && TRACK.now) return { titre: TRACK.now.titre, artiste: TRACK.now.artiste, vrai: true }; if (mus && mus.lvl > .02) return { titre: mus.song || "Mbote Kinshasa", artiste: "Orchestre Radio 2 Life", style: mus.style, etouffe: mus.muf }; return null; },
 
       toggle() { muted = !muted; if (master) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, .05); if (TRACK.el) TRACK.el.muted = muted; return muted; },
       // moteur (30/11) : plus doux ; à pied, silence (avant, le bourdonnement de la voiture restait même en marchant)
@@ -533,7 +537,7 @@
         if (TRACK.el && !TRACK.el.paused) TRACK.el.pause();
         if (!style) { if (mus) { mus.out.gain.setTargetAtTime(0, t, .4); if (mus.out.gain.value < .01) { mus.out.disconnect(); mus = null; } } return; }
         if (!mus || mus.style !== style) { if (mus) mus.out.disconnect(); const out = ctx.createGain(); out.gain.value = 0; const fl = ctx.createBiquadFilter(); fl.type = "lowpass"; fl.frequency.value = 16000; const bus = ctx.createGain(); bus.gain.value = .9; bus.connect(fl); fl.connect(out); out.connect(master); mus = { style, out, fl, bus, i: 0, next: t + .05 }; }
-        mus.out.gain.setTargetAtTime(muted ? 0 : level, t, .3); mus.fl.frequency.setTargetAtTime(muffle ? 650 : 16000, t, .3);
+        mus.out.gain.setTargetAtTime(muted ? 0 : level, t, .3); mus.lvl = level; mus.muf = !!muffle; mus.fl.frequency.setTargetAtTime(muffle ? 650 : 16000, t, .3);
         const st = STY[style], dt = 60 / st.bpm / 4;
         if (mus.next < t - .5) mus.next = t + .02;
         while (mus.next < t + .25) { musStep(st, mus.i++, mus.next); mus.next += dt; }
@@ -2508,7 +2512,10 @@
   function musicFor() {
     if (!WALK || !G || G.over || G.paused) return [null];
     const R = G.room;
-    if (R) return R.kind === "club" || R.kind === "concert" ? ["ndombolo", R.kind === "concert" ? .95 : .8, false] : R.kind === "piscine" ? ["rumba", .55, false] : [null];
+    if (R && (R.kind === "club" || R.kind === "concert")) return ["ndombolo", R.kind === "concert" ? .95 : .8, false];
+    if (R && R.kind === "piscine") return ["rumba", .55, false];
+    // dans une maison, un bureau, un magasin… : la radio continue (avant, elle se coupait, et le jeu commence dans la maison)
+    if (R) { if (!RADIO.on) return [null]; if (PLAYLIST.length) return ["playlist", R.kind === "maison" || R.kind === "appart" ? 1 : .7, false]; return [G.hour >= 18 || G.hour < 5 ? "ndombolo" : "rumba", RADIO.vol * (R.kind === "maison" || R.kind === "appart" ? 1 : .7), false]; }
     const f = G.foot || G.player; let best = null, bd = 420;
     for (const o of PLACES) if ((o.type === "club" || o.type === "concert" || o.type === "piscine") && isOpen(o, G.hour)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < bd) { bd = d; best = o; } }
     if (best) { const inside = G.foot && G.foot.inside === best; return [best.type === "piscine" ? "rumba" : "ndombolo", inside ? .6 : .45 * (1 - bd / 420), !inside]; }
@@ -2525,6 +2532,16 @@
   // titres d'artistes (Koffi Olomide, Werrason, Innoss'B, JB Mpiana, Reddy Amisi…) : joués SEULEMENT si licence: true
   // dans assets/musique/playlist.js, une fois l'accord écrit signé avec l'artiste ou son label (voir ce fichier).
   const PLAYLIST = (window.ZBOSS_PLAYLIST || []).filter(t => t && t.licence === true && t.fichier);
+  // bandeau « 🎵 En ce moment » : titre et artiste (espace publicitaire possible pour les artistes partenaires)
+  let npLast = "", npT = 0;
+  function nowPlayingUI() {
+    const el = document.getElementById("nowplaying"), now = performance.now(); if (!el || now - npT < 400) return; npT = now;
+    const n = Audio.nowPlaying(); const k = n ? n.titre + "|" + n.artiste + "|" + !!n.etouffe : "";
+    if (k === npLast) return; npLast = k; el.hidden = !n; if (!n) return;
+    const STY = { rumba: "Rumba", ndombolo: "Ndombolo", soukous: "Soukous" };
+    el.innerHTML = '<span class="np-ic">🎵</span><span class="np-tx"><b>' + (n.etouffe ? "Musique du bar · " : "En ce moment · ") + n.titre + "</b><small>" + n.artiste + (n.style ? " · " + STY[n.style] : "") + (n.vrai ? "" : " · composé par le jeu") + "</small></span>";
+    el.classList.remove("np-in"); void el.offsetWidth; el.classList.add("np-in");
+  }
   const RADIO = { on: (() => { try { return localStorage.getItem("2life-radio") !== "0"; } catch (e) { return true; } })(), vol: .6 };
   // le personnage du joueur entre vraiment dans le lieu (il disparaît derrière la porte), puis ressort
   function enterPlace(o) {
@@ -3237,7 +3254,7 @@
     const sirenNear = G.cops.reduce((m, c) => c.alive && c.mode === "chase" ? Math.max(m, 1 - Math.hypot(c.x - p.x, c.y - p.y) / 1400) : m, 0);
     { const ride = G.auto && (G.auto.phase === "ride" || G.auto.phase === "inbus");   // à pied : pas de moteur ; en taxi, moto ou bus : moteur discret
       Audio.update(Math.min(1.2, sp / p.maxSpeed), WALK ? (ride ? .8 : 0) : p.inp.gas, Math.max(0, sirenNear), !G.over && !G.paused, WALK ? (ride ? .5 : 0) : 1); }
-    { const m = musicFor(); Audio.music(m[0], m[1], m[2]); }
+    { const m = musicFor(); Audio.music(m[0], m[1], m[2]); nowPlayingUI(); }
     if (WALK && G.hour >= 17 && starNight() && G.starTold !== G.day && STAR) { G.starTold = G.day; msg("⭐ Soirée star ce soir à Kin Show Arena : " + starName() + " en concert de 19 h à 1 h. Billet " + STAR_PRICE + " e-makuta.", 6, "ok"); }
   }
   function sparks(x, y, n) { for (let k = 0; k < n; k++) { const a = rand() * 6.28, v = 80 + rand() * 260; G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .35, max: .35, kind: "spark", r: 2 }); } }
