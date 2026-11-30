@@ -61,6 +61,7 @@
   const sunLight = new THREE.DirectionalLight("#ffbe8a", 1.35);
   sunLight.castShadow = !MOBILE;
   sunLight.shadow.mapSize.set(1024, 1024);   // ombres équilibrées (demandé le 27/11)
+  sunLight.shadow.radius = 3;                  // bords d'ombre plus doux
   Object.assign(sunLight.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 500 });
   sunLight.shadow.bias = -0.0006;
   sunLight.shadow.normalBias = 0.02;
@@ -99,8 +100,28 @@
     const pts = new THREE.Points(g, m); pts.renderOrder = -9; skyG.add(pts); return pts;
   })();
   // post-traitement : halo (bloom) sur les lampadaires, enseignes, phares et vitrines, puis correction gamma
-  let composer = null, bloom = null;
-  if (HQ && THREE.EffectComposer && THREE.UnrealBloomPass && THREE.GammaCorrectionShader) {
+  let composer = null, bloom = null, grade = null;
+  // 30/11 : étalonnage « cinéma » (référence de rendu : inZOI / Unreal) — contraste doux en S, saturation,
+  // lumières chaudes et ombres légèrement froides, vignette. Remplace la simple correction gamma.
+  const GRADE = {
+    uniforms: { tDiffuse: { value: null }, sat: { value: 1.12 }, contrast: { value: .14 }, warm: { value: .05 }, vig: { value: .28 }, lift: { value: .012 } },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: [
+      "uniform sampler2D tDiffuse; uniform float sat, contrast, warm, vig, lift; varying vec2 vUv;",
+      "vec3 toSRGB(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - .055, step(.0031308, c)); }",
+      "void main(){",
+      "  vec4 t = texture2D(tDiffuse, vUv); vec3 c = toSRGB(t.rgb);",
+      "  float l = dot(c, vec3(.2126, .7152, .0722));",
+      "  c = mix(vec3(l), c, sat);",                                         // couleurs plus riches
+      "  c = c + contrast * (c - .5) * (1.0 - abs(2.0 * c - 1.0));",          // courbe en S douce
+      "  c += vec3(warm, warm * .45, -warm * .6) * smoothstep(.45, 1.0, l);",  // hautes lumières chaudes
+      "  c += vec3(-warm * .35, 0.0, warm * .5) * (1.0 - smoothstep(0.0, .35, l));", // ombres légèrement bleutées
+      "  c = c * (1.0 - lift) + lift;",                                       // noirs moins bouchés
+      "  vec2 d = vUv - .5; c *= 1.0 - vig * smoothstep(.25, .75, dot(d, d) * 2.2);",
+      "  gl_FragColor = vec4(clamp(c, 0.0, 1.0), t.a);",
+      "}"].join("\n")
+  };
+  if (!window.ZBOSS_NOGRADE && THREE.EffectComposer && THREE.ShaderPass && (HQ ? THREE.UnrealBloomPass : renderer.capabilities.isWebGL2)) {
     try {
       const gl2 = renderer.capabilities.isWebGL2;
       const rt = gl2 && THREE.WebGLMultisampleRenderTarget
@@ -108,9 +129,8 @@
         : new THREE.WebGLRenderTarget(4, 4, { format: THREE.RGBAFormat, type: gl2 ? THREE.HalfFloatType : THREE.UnsignedByteType });
       composer = new THREE.EffectComposer(renderer, rt);
       composer.addPass(new THREE.RenderPass(scene, camera));
-      bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), .25, .45, .86);
-      composer.addPass(bloom);
-      composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
+      if (HQ) { bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), .25, .45, .86); composer.addPass(bloom); }
+      grade = new THREE.ShaderPass(GRADE); composer.addPass(grade);   // téléphone : étalonnage seul, sans halo (léger)
     } catch (e) { composer = null; console.warn("post-traitement indisponible", e); }
   }
   // ombre de contact douce sous chaque personnage (ancre au sol, même sans ombres temps réel)
@@ -450,6 +470,7 @@
     stars.material.opacity = Math.max(0, 1 - dayF * 2.5) * .9;
     renderer.toneMappingExposure = .95 + .1 * dayF - .17 * noon;   // midi : on évite les murs blancs « brûlés »
     if (bloom) { bloom.strength = .12 + .55 * (1 - dayF); bloom.threshold = .98 - .2 * (1 - dayF); }
+    if (grade) { const u = grade.uniforms; u.warm.value = .02 + .04 * dayF; u.vig.value = .26 + .04 * (1 - dayF); u.lift.value = .012 + .025 * (1 - dayF); u.sat.value = 1.14 - .08 * (1 - dayF); }
     const night = 1 - dayF;
     lampHeadMat.color.copy(tmpC.set("#9aa0aa")).lerp(new THREE.Color("#fff2c8"), night);
     // allume les lampadaires proches de la caméra
