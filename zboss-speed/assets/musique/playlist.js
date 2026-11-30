@@ -11,4 +11,7 @@
 // Une webradio diffusée dans un jeu public est une rediffusion : il faut l'accord écrit de la station
 // (et la redevance à la société de gestion des droits). Sans « licence: true », elle n'est pas jouée.
 window.ZBOSS_PLAYLIST = [
+  // Prêtes, mais COUPÉES tant que l'accord écrit n'est pas obtenu : passer licence à true le jour de la signature.
+  { titre: "Top Congo FM (88.4 FM, Kinshasa)", artiste: "Webradio", flux: "https://stream.zeno.fm/8q3hdf3n9q8vv", licence: false, accord: "à obtenir auprès de la direction de Top Congo FM (adresse du flux à confirmer avec la station)" },
+  { titre: "SomaFM · Groove Salad", artiste: "Webradio", flux: "https://ice1.somafm.com/groovesalad-128-mp3", licence: false, accord: "à confirmer par écrit avec SomaFM : 2 Life est payant, donc usage commercial" },
 ];
