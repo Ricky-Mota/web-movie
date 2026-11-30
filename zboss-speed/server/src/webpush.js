@@ -1,4 +1,4 @@
-// 2 Life : notifications sur le téléphone (Web Push standard, gratuit, sans service tiers payant).
+// Naître à Kinshasa : notifications sur le téléphone (Web Push standard, gratuit, sans service tiers payant).
 // Chiffrement RFC 8291 (aes128gcm) et signature VAPID RFC 8292, avec WebCrypto uniquement (aucune dépendance).
 const te = new TextEncoder();
 export const b64u = {

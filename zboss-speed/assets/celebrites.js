@@ -1,4 +1,4 @@
-// 2 Life : les célébrités de la ville. Le serveur choisit chaque jour les personnalités et raconte leur parcours ;
+// Naître à Kinshasa : les célébrités de la ville. Le serveur choisit chaque jour les personnalités et raconte leur parcours ;
 // sans serveur (mode démo), le navigateur applique les mêmes règles (server/src/life.js).
 import { pickCelebrities, celebStory, celebFromMoves, celebClean, celebLive, ageYears, JOBS, celebEvent, cannotGiveOffering, offeringReceipt, titheOf, fmtMakuta, CELEB_VISITS_PER_DAY } from "../server/src/life.js";
 

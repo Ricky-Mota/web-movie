@@ -1,4 +1,4 @@
-// 2 Life : conditions de lancement en mode démo (sans serveur). Mêmes règles que le serveur (server/src/life.js).
+// Naître à Kinshasa : conditions de lancement en mode démo (sans serveur). Mêmes règles que le serveur (server/src/life.js).
 import { launchStatus, canSignupBeforeLaunch, OFFERS, rng, newIdentity, COMPANY_TYPES, POSTS, ELECTION_EVERY, electionCalendar, electionScores } from "../server/src/life.js";
 
 const KEY = "twolife_launch";

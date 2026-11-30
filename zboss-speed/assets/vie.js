@@ -1,4 +1,4 @@
-// 2 Life : écran du personnage. Parle au serveur (Cloudflare Worker) ou, sans serveur configuré,
+// Naître à Kinshasa : écran du personnage. Parle au serveur (Cloudflare Worker) ou, sans serveur configuré,
 // simule la même vie dans le navigateur (mode démo).
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity, needsAt, newIdentity, BIRTH_GIFT,
@@ -140,7 +140,7 @@ const demo = {
         store.set(LS_DEMO, dd);
       }
     } finally { this.busy = false; }
-    if (faits.length && store.get(LS_DEMO).notif) demoNotify(`2 Life · ${d.perso.firstName}`, faits.join(" · "));
+    if (faits.length && store.get(LS_DEMO).notif) demoNotify(`Naître à Kinshasa · ${d.perso.firstName}`, faits.join(" · "));
   },
   me(d) { const k = d.campagneElec || {}; return { candidature: d.candidature, nom: `${d.perso.firstName} ${d.perso.lastName}`, quartier: d.perso.quartier,
     programme: k.programme, soutien: k.soutien || 0, rep: d.rep || 0, sexe: d.perso.sex, faiteAujourdhui: k.dernierJour === dayKey(Date.now()) }; },
@@ -1114,8 +1114,8 @@ function renderDeath(v) {
 }
 $("dead").onclick = e => {
   if (e.target.id === "b-share") {
-    const m = state.mort, txt = `2 Life · la vie de ${m.prenom} ${m.nom}\n` + (m.album || []).join("\n");
-    if (navigator.share) navigator.share({ title: "Album de vie · 2 Life", text: txt }).catch(() => { });
+    const m = state.mort, txt = `Naître à Kinshasa · la vie de ${m.prenom} ${m.nom}\n` + (m.album || []).join("\n");
+    if (navigator.share) navigator.share({ title: "Album de vie · Naître à Kinshasa", text: txt }).catch(() => { });
     else navigator.clipboard.writeText(txt).then(() => toast("Album copié : colle-le où tu veux."), () => toast("Copie impossible."));
     return;
   }
@@ -1640,7 +1640,7 @@ $("voisins").addEventListener("click", async e => {
   if (el.id === "b-cancel-word") { wordTo = null; renderNeighbors(state); return; }
   if (el.id === "b-send-word") { const to = wordTo; el.disabled = true; try { const v = await call("/api/mot", { vers: to.id, texte: $("w-text").value }); wordTo = null; render(v); toast(`Mot envoyé à ${v.envoyeA || to.nom}.`); } catch (err) { toast(err.message); el.disabled = false; } return; }
   if (el.id === "b-mots-lus") return act("/api/mots/lus", {});
-  const rp = el.closest("[data-report]"); if (rp) return act("/api/mot/signaler", { mot: rp.dataset.report }, () => "Merci. Le mot est signalé à l'équipe 2 Life.");
+  const rp = el.closest("[data-report]"); if (rp) return act("/api/mot/signaler", { mot: rp.dataset.report }, () => "Merci. Le mot est signalé à l'équipe Naître à Kinshasa.");
 });
 // ---- série de jours : une consigne par jour garde la flamme allumée
 function streakHtml(v) {

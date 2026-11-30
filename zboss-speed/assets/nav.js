@@ -1,4 +1,4 @@
-// 2 Life : onglets communs à toutes les pages (Accueil, ville 3D, Ma vie, Célébrités), même style partout
+// Naître à Kinshasa : onglets communs à toutes les pages (Accueil, ville 3D, Ma vie, Célébrités), même style partout
 (() => {
   const here = location.pathname.split("/").pop() || "index.html";
   const T = [["index.html", "🏠", "Accueil"], ["jouer.html", "🏙️", "La ville en 3D"], ["vie.html", "👤", "Ma vie"], ["celebrites.html", "⭐", "Célébrités"]];

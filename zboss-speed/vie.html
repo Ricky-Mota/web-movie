@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>2 Life — ta vie à Kinshasa</title>
-  <meta name="description" content="2 Life : naître bébé à Kinshasa, grandir, découvrir ses talents, étudier, travailler et construire sa vie avec d'autres joueurs.">
+  <title>Naître à Kinshasa — ta vie à Kinshasa</title>
+  <meta name="description" content="Naître à Kinshasa : naître bébé à Kinshasa, grandir, découvrir ses talents, étudier, travailler et construire sa vie avec d'autres joueurs.">
   <meta name="theme-color" content="#120d0a">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icons/2life.svg" type="image/svg+xml">
@@ -25,6 +25,7 @@
     header.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
     .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-d); font-size: 26px; font-weight: 700; letter-spacing: .2px; }
     .brand img { width: 34px; height: 34px; }
+    .brand .wm { white-space: nowrap; font-size: clamp(16px, 5vw, 26px); } .brand .wm b { margin-left: .25em; }
     .pill { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 4px 10px; }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; margin-bottom: 14px; }
     h1 { font-family: var(--font-d); font-size: 30px; line-height: 1.15; margin: 4px 0 8px; }
@@ -137,7 +138,7 @@
 <body>
   <div class="wrap">
     <header class="top">
-      <div class="brand"><button class="back" type="button" onclick="history.length > 1 ? history.back() : location.href = 'index.html'" aria-label="Retour à la page précédente">←</button><img src="assets/icons/2life.svg" alt=""> <span class="wm">2<b>LIFE</b></span></div>
+      <div class="brand"><button class="back" type="button" onclick="history.length > 1 ? history.back() : location.href = 'index.html'" aria-label="Retour à la page précédente">←</button><img src="assets/icons/2life.svg" alt=""> <span class="wm">NAÎTRE<b>À KINSHASA</b></span></div>
       <span class="pill" id="mode">Mode démo</span>
     </header>
     <nav data-site-tabs></nav>
@@ -354,7 +355,7 @@
       <button class="link" id="b-out" type="button" style="display:block;margin:4px auto">Se déconnecter</button>
     </section>
 
-    <p class="foot">2 Life · <a href="index.html">site</a> · <a href="jouer.html">la ville en 3D</a></p>
+    <p class="foot">Naître à Kinshasa · <a href="index.html">site</a> · <a href="jouer.html">la ville en 3D</a></p>
   </div>
   <div class="toast" id="toast" hidden role="status"></div>
 

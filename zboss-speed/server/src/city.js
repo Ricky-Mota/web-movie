@@ -1,4 +1,4 @@
-// 2 Life : la ville en direct. Un « Durable Object » par ville garde la position des vrais joueurs
+// Naître à Kinshasa : la ville en direct. Un « Durable Object » par ville garde la position des vrais joueurs
 // connectés à la ville 3D et la renvoie aux autres. Rien n'est écrit dans la base : tout reste en mémoire
 // (WebSocket « hibernable » : l'objet dort quand personne ne parle, et ne coûte rien).
 

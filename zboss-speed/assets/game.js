@@ -3,7 +3,7 @@
 // barrages, hélicoptère, évasion, nitro, trafic, score et sons synthétisés.
 (function () {
   "use strict";
-  // 2 Life : sur jouer.html, visite de la ville à pied (pas de course ni de police)
+  // Naître à Kinshasa : sur jouer.html, visite de la ville à pied (pas de course ni de police)
   const WALK = !!window.TWOLIFE_WALK;
 
   // ---------------------------------------------------------------- Monde : la vraie Gombe (Kinshasa)
@@ -162,7 +162,7 @@
     }
     SHOPS.inShop = inShop;
   })();
-  // lieux de la ville (2 Life) : sport, loisirs, commerces, espaces partenaires, institutions de l'État.
+  // lieux de la ville (Naître à Kinshasa) : sport, loisirs, commerces, espaces partenaires, institutions de l'État.
   // Chaque lieu occupe un terrain au bord d'une rue (les bâtiments de la carte y sont retirés).
   // Masque : 2 = bâtiment (plein), 4 = terrain ouvert (marchable, solide pour les voitures).
   // Noms inventés ; les espaces partenaires restent sans logo tant qu'aucun accord écrit n'est signé.
@@ -210,7 +210,7 @@
     hopital: "L'Hôpital général soigne les personnages malades. Sans soins, on peut mourir.",
     police: "Le commissariat : la police veille sur la ville et recrute des agents.",
     dgi: "La DGI collecte les impôts qui financent la ville.",
-    jeux: "L'aire de jeux, le lieu préféré des bébés et des enfants de 2 Life.",
+    jeux: "L'aire de jeux, le lieu préféré des bébés et des enfants de Naître à Kinshasa.",
     club1: "Le Mokili Club, une des boîtes de nuit les plus animées de Kin.",
     concert: "Kin Show Arena : les orchestres de rumba et de ndombolo y font danser la ville tous les soirs.",
     piscine: "La Piscine Kin Oasis : on y nage, on bronze sur les transats et on boit un cocktail au son de la rumba.",
@@ -518,7 +518,7 @@
     return {
       init, get muted() { return muted; }, get track() { return TRACK.now || null; }, get trackDead() { return !!TRACK.dead; },
       // ce qui passe en ce moment (pour le bandeau « En ce moment »)
-      nowPlaying() { if (muted) return null; if (TRACK.el && !TRACK.el.paused && TRACK.now) return { titre: TRACK.now.titre, artiste: TRACK.now.artiste, vrai: true }; if (mus && mus.lvl > .02) return { titre: mus.song || "Mbote Kinshasa", artiste: "Orchestre Radio 2 Life", style: mus.style, etouffe: mus.muf }; return null; },
+      nowPlaying() { if (muted) return null; if (TRACK.el && !TRACK.el.paused && TRACK.now) return { titre: TRACK.now.titre, artiste: TRACK.now.artiste, vrai: true }; if (mus && mus.lvl > .02) return { titre: mus.song || "Mbote Kinshasa", artiste: "Orchestre Radio Naître à Kinshasa", style: mus.style, etouffe: mus.muf }; return null; },
 
       toggle() { muted = !muted; if (master) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, .05); if (TRACK.el) TRACK.el.muted = muted; return muted; },
       // moteur (30/11) : plus doux ; à pied, silence (avant, le bourdonnement de la voiture restait même en marchant)
@@ -804,6 +804,13 @@
     const sp = Math.hypot(c.vx, c.vy), ang = Math.abs(angDiff(c.a, Math.atan2(t.y - c.y, t.x - c.x)));
     c.inp.gas = sp < c.maxSpeed * (ang > .5 ? .45 : 1) ? 1 : 0; c.inp.brake = ang > .8 && sp > 200 ? 1 : 0;
     if (WALK && stopHere(c, c.to)) { c.inp.gas = 0; c.inp.brake = 1; }
+    if (WALK && sp > 20) { // 30/11 : le chauffeur freine devant un piéton sur la chaussée
+      for (const q of G.peds) {
+        if (q.play || q.bus || q.gone) continue; const rx = q.x - c.x, ry = q.y - c.y; if (Math.abs(rx) > 260 || Math.abs(ry) > 260) continue;
+        const ahead = (rx * c.vx + ry * c.vy) / sp, lat = (-rx * c.vy + ry * c.vx) / sp;
+        if (ahead > 0 && ahead < 40 + sp * 1.3 && Math.abs(lat) < 24 && groundAt(q.x, q.y) === 1) { c.inp.gas = 0; c.inp.brake = 1; break; }
+      }
+    }
     if (WALK && c.taxi) taxiDrive(c, G.dt || 1 / 30);
     if (c.x < 30 || c.x > W - 30 || c.y < 30 || c.y > H - 30) c.dead = true;
   }
@@ -913,6 +920,19 @@
     const A = nodes[q.from], B = nodes[q.to], dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy) || 1;
     return { x: B.x - dy / L * q.off * q.side, y: B.y + dx / L * q.off * q.side };
   }
+  // voiture qui arrive sur le piéton dans moins de T secondes, à moins de "lane" de sa trajectoire
+  function carThreat(q, cars, T, lane) {
+    let best = null, bt = T;
+    for (const c of cars) {
+      const sp = Math.hypot(c.vx, c.vy); if (sp < 25) continue;
+      const rx = q.x - c.x, ry = q.y - c.y, R = sp * T + 60; if (Math.abs(rx) > R || Math.abs(ry) > R) continue;
+      const ahead = (rx * c.vx + ry * c.vy) / sp, lat = (-rx * c.vy + ry * c.vx) / sp;
+      if (ahead < -8 || Math.abs(lat) > lane) continue;
+      const tt = Math.max(0, ahead) / sp; if (tt > bt) continue;
+      bt = tt; best = { c, sp, lat, tt };
+    }
+    return best;
+  }
   function pedStep(q, dt, cars) {
     if (q.play) return;
     if (q.bus) { busPed(q, dt); return; }
@@ -927,6 +947,20 @@
     }
     q.t += dt;
     if (q.state === "down") { q.st -= dt; if (q.st <= 0) { q.state = "cower"; q.st = 2; q.hurt = false; } return; }   // blessé au sol, puis se relève
+    // 30/11 : conscience du danger. On regarde le temps avant impact (vitesse + direction de la voiture),
+    // dans tous les états (bavardage, arrêt, attente), et on réagit plus tôt quand on est sur la chaussée.
+    if (q.state !== "dodge") {
+      const onRoad = groundAt(q.x, q.y) === 1, th = carThreat(q, cars, onRoad ? 2.4 : 1.2, onRoad ? 42 : 22);
+      if (th) {
+        if (q.chat) { q.chat = null; q.speak = false; q.chatCd = G.t + 15; }
+        q.talk = 0; q.greet = null;
+        const s = th.lat >= 0 ? 1 : -1, run = th.tt < .9 ? 125 : 90;
+        q.state = "dodge"; q.st = Math.min(1.1, .5 + th.tt * .35);
+        q.dvx = -th.c.vy / th.sp * s * run; q.dvy = th.c.vx / th.sp * s * run; q.a = Math.atan2(q.dvy, q.dvx);
+        if (th.c === G.player && !G.foot) { G.scare = (G.scare || 0) + 1; }
+        return;
+      }
+    }
     if (q.talk) { // le joueur lui parle : il s'arrête et le regarde
       q.talk -= dt; q.state = "idle"; const f = G.foot; if (f) { const da = angDiff(q.a, Math.atan2(f.y - q.y, f.x - q.x)); q.a += Math.max(-4 * dt, Math.min(4 * dt, da)); }
       if (q.talk <= 0) { q.talk = 0; q.state = q.staff ? "idle" : "walk"; } return;
@@ -957,27 +991,16 @@
       }
     }
     if (q.state === "idle") { q.st = 0; return; }
-    // danger : une voiture fonce vers le piéton
-    if (q.state === "walk" || q.state === "cower") {
-      for (const c of cars) {
-        const sp = Math.hypot(c.vx, c.vy); if (sp < 90) continue;
-        const rx = q.x - c.x, ry = q.y - c.y, d = Math.hypot(rx, ry); if (d > 40 + sp * .55) continue;
-        const ahead = (rx * c.vx + ry * c.vy) / sp, lat = (-rx * c.vy + ry * c.vx) / sp;
-        if (ahead > -10 && Math.abs(lat) < 34) {
-          const s = lat >= 0 ? 1 : -1; q.state = "dodge"; q.st = .55;
-          q.dvx = -c.vy / sp * s * 85; q.dvy = c.vx / sp * s * 85; q.a = Math.atan2(q.dvy, q.dvx);
-          if (c === G.player && !G.foot) { G.scare = (G.scare || 0) + 1; }
-          break;
-        }
-      }
-    }
     if (q.state === "dodge") {
       q.st -= dt; const nx = q.x + q.dvx * dt, ny = q.y + q.dvy * dt;
       if (!walkBlocked(nx, ny)) { q.x = nx; q.y = ny; }
-      if (q.st <= 0) { q.state = "cower"; q.st = 1.2; }
+      if (q.st <= 0) { if (groundAt(q.x, q.y) === 1) q.state = "walk"; else { q.state = "cower"; q.st = .8; } }   // jamais accroupi au milieu de la route
       return;
     }
     if (q.state === "cower") { q.st -= dt; if (q.st <= 0) q.state = "walk"; return; }
+    if (q.state === "wait") { // au bord du trottoir : il laisse passer la voiture
+      q.st -= dt; q.waitT = (q.waitT || 0) + dt; if (q.st <= 0) q.state = "walk"; return;
+    }
     // marche sur le trottoir, de carrefour en carrefour
     let t = pedTarget(q);
     if (Math.hypot(t.x - q.x, t.y - q.y) < 14) {
@@ -985,7 +1008,13 @@
       const nx = nodes[q.to].nb.filter(m => m !== q.from); const m = q.route ? q.route.shift() : nx.length ? nx[(rand() * nx.length) | 0] : q.from; q.from = q.to; q.to = m; t = pedTarget(q);
     }
     const da = angDiff(q.a, Math.atan2(t.y - q.y, t.x - q.x)); q.a += Math.max(-4 * dt, Math.min(4 * dt, da));
-    const nx = q.x + Math.cos(q.a) * q.v * dt, ny = q.y + Math.sin(q.a) * q.v * dt;
+    const onRoad = groundAt(q.x, q.y) === 1, vv = onRoad ? q.v * 1.6 : q.v;   // il presse le pas pour traverser
+    const nx = q.x + Math.cos(q.a) * vv * dt, ny = q.y + Math.sin(q.a) * vv * dt;
+    if (!onRoad && groundAt(nx, ny) === 1) { // il va descendre sur la chaussée : regarder d'abord
+      const patient = (q.waitT || 0) < 15;
+      if (carThreat(q, cars, patient ? 3.2 : 1.8, 120)) { q.state = "wait"; q.st = .35; return; }
+      q.waitT = 0;
+    }
     if (!walkBlocked(nx, ny)) { q.x = nx; q.y = ny; }
     else { // mur devant : glisser le long, puis se rapprocher de la chaussée
       if (!walkBlocked(nx, q.y)) q.x = nx; else if (!walkBlocked(q.x, ny)) q.y = ny; else q.a += 1.2;
@@ -1217,7 +1246,7 @@
       if (WALK && G.auto) { txt = "🚕 " + (G.auto.doing || "En taxi"); act = "autostop"; }
       else if (WALK) { if (sp < 60) { txt = "Descendre du taxi"; act = "exit"; } else if ((np = nearPlace(p.x, p.y))) txt = np.icone + " " + np.nom; }
       else if (sp < 60 && !G.chase) { txt = shop ? "Descendre et entrer dans la concession" : "Descendre de la voiture"; act = "exit"; }
-      else if (shop && !G.chase) txt = "Concession 2 Life Motors : arrête-toi pour entrer";
+      else if (shop && !G.chase) txt = "Concession Kin Motors : arrête-toi pour entrer";
     } else {
       const ns = WALK ? null : nearSlot(G.foot.x, G.foot.y);
       const bench = WALK && !G.foot.sit && BENCHES.find(b => !b.taken && Math.hypot(b.x - G.foot.x, b.y - G.foot.y) < 30);
@@ -3099,7 +3128,7 @@
   function update(dt) {
     const p = G.player; G.t += dt; G.dt = dt;
     if (WALK) clockStep(dt);
-    const locked = WALK;   // 2 Life : le personnage est autonome, le joueur ne le pilote pas
+    const locked = WALK;   // Naître à Kinshasa : le personnage est autonome, le joueur ne le pilote pas
     // entrées joueur
     let kUp = keys.ArrowUp || keys.KeyW || touch.gas, kDown = keys.ArrowDown || keys.KeyS || touch.brake;
     let kSteer = ((keys.ArrowRight || keys.KeyD || touch.right) ? 1 : 0) - ((keys.ArrowLeft || keys.KeyA || touch.left) ? 1 : 0);
@@ -3596,5 +3625,5 @@
   window.ZBOSS_WORLD = { busNet, addObst, OBST, W, H, C, MW, MH, mask, MAP, ROADS, FILL, walkBlocked, SHOPS, PLACES, BILLBOARDS, BENCHES, LIGHTS, lightState, isOpen, SHOP_W, SHOP_D, SHOP_DOOR, nodes, nodesNear, nearestNode, solidAt, groundAt, angDiff, rand };
   // outil d'aperçu : réseau routier et tracé d'une ligne de bus passant devant une liste de lieux
   const lineRoute = ids => { const st = ids.map(id => PLACES.find(o => o.id === id)).filter(Boolean).map(o => nearestNode(o.door.x, o.door.y)), out = []; st.forEach((n, k) => { const P = findPath(n, st[(k + 1) % st.length]) || []; P.forEach(i => out.push([nodes[i].x, nodes[i].y])); }); return out; };
-  window.__zboss = { music: () => musicFor(), track: () => Audio.track, redAhead: c => redAhead(c), lightOf: i => LIGHTS[i], roadAudit: () => G.traffic.concat(G.buses || []).map(c => { const L = LIGHTS.find(L => Math.hypot(L.x - c.x, L.y - c.y) < L.w / 2); return { c, L: L ? LIGHTS.indexOf(L) : -1, red: L ? redFor(L, c.a, G.t) === "r" && redFor(L, c.a, G.t - 1.5) === "r" : false, to: c.to, lt: L ? L.n : -1 }; }), interior: o => openInterior(o || G.nearLife), roads: () => nodes.map(n => [n.x, n.y, n.nb]), lineRoute, line1: () => busNet().route.map(i => [nodes[i].x, nodes[i].y]), places: () => PLACES.map(o => [o.id, o.nom, o.icone, o.x, o.y]), room: (id, watch) => { const o = PLACES.find(x => x.id === id); return o ? openRoom(o, watch) : false; }, get roomState() { const R = G.room; return R && { kind: R.kind, n: R.people.length, people: R.people.map(q => ({ role: q.role || (q.player ? "moi" : "client"), s: q.state, d: q.doing || "", x: Math.round(q.x), y: Math.round(q.y) })) }; }, closeRoom: () => closeRoom(), atHome: d => atHome(d || "🏠 test"), taxi: (moto, crash) => { callTaxi(); if (G.auto) { G.auto.moto = moto; G.auto.crash = crash; } return G.auto && G.auto.phase; }, gombeY: () => GOMBE_Y, home: q => { const o = homeOf(q || G.peds.find(p => !p.staff && !p.tourist)); return o && openRoom(o, true) && o; }, bld: (x, y, r) => bldNear(x, y, r || 90), virt: o => openRoom(o, true), talk: q => talkTo(q), get state() { return G; }, start: () => start(chosen), spawnCop, keys, touch, act: () => { actPressed = true; }, sortie: m => autoToggle(true, m), auto: m => autoToggle(true, m, true), sorties: openSorties, plan: openPlan, me: showMe, setHour: h => { G.hour = h; }, live: () => ({ others: (G && G.others || []).map(o => ({ nom: o.nom, x: Math.round(o.x), y: Math.round(o.y), m: o.m, ped: !!o.ped })), ws: LIVE.ws ? LIVE.ws.readyState : -1, online: LIVE.online }), liveStep: dt => liveStep(dt || 1 / 30), step: (n, dt) => { for (let i = 0; i < n && G && !G.paused; i++) update(dt || 1 / 30); } };
+  window.__zboss = { music: () => musicFor(), pedStates: () => (G.peds || []).reduce((o, q) => (o[q.state] = (o[q.state] || 0) + 1, o), {}), track: () => Audio.track, redAhead: c => redAhead(c), lightOf: i => LIGHTS[i], roadAudit: () => G.traffic.concat(G.buses || []).map(c => { const L = LIGHTS.find(L => Math.hypot(L.x - c.x, L.y - c.y) < L.w / 2); return { c, L: L ? LIGHTS.indexOf(L) : -1, red: L ? redFor(L, c.a, G.t) === "r" && redFor(L, c.a, G.t - 1.5) === "r" : false, to: c.to, lt: L ? L.n : -1 }; }), interior: o => openInterior(o || G.nearLife), roads: () => nodes.map(n => [n.x, n.y, n.nb]), lineRoute, line1: () => busNet().route.map(i => [nodes[i].x, nodes[i].y]), places: () => PLACES.map(o => [o.id, o.nom, o.icone, o.x, o.y]), room: (id, watch) => { const o = PLACES.find(x => x.id === id); return o ? openRoom(o, watch) : false; }, get roomState() { const R = G.room; return R && { kind: R.kind, n: R.people.length, people: R.people.map(q => ({ role: q.role || (q.player ? "moi" : "client"), s: q.state, d: q.doing || "", x: Math.round(q.x), y: Math.round(q.y) })) }; }, closeRoom: () => closeRoom(), atHome: d => atHome(d || "🏠 test"), taxi: (moto, crash) => { callTaxi(); if (G.auto) { G.auto.moto = moto; G.auto.crash = crash; } return G.auto && G.auto.phase; }, gombeY: () => GOMBE_Y, home: q => { const o = homeOf(q || G.peds.find(p => !p.staff && !p.tourist)); return o && openRoom(o, true) && o; }, bld: (x, y, r) => bldNear(x, y, r || 90), virt: o => openRoom(o, true), talk: q => talkTo(q), get state() { return G; }, start: () => start(chosen), spawnCop, keys, touch, act: () => { actPressed = true; }, sortie: m => autoToggle(true, m), auto: m => autoToggle(true, m, true), sorties: openSorties, plan: openPlan, me: showMe, setHour: h => { G.hour = h; }, live: () => ({ others: (G && G.others || []).map(o => ({ nom: o.nom, x: Math.round(o.x), y: Math.round(o.y), m: o.m, ped: !!o.ped })), ws: LIVE.ws ? LIVE.ws.readyState : -1, online: LIVE.online }), liveStep: dt => liveStep(dt || 1 / 30), step: (n, dt) => { for (let i = 0; i < n && G && !G.paused; i++) update(dt || 1 / 30); } };
 })();

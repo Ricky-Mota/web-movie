@@ -1,4 +1,4 @@
-// 2 Life : règles de vie partagées par le serveur (Cloudflare Worker) et l'écran du joueur.
+// Naître à Kinshasa : règles de vie partagées par le serveur (Cloudflare Worker) et l'écran du joueur.
 // Aucune dépendance, aucun accès réseau : uniquement des calculs.
 
 // ---------------------------------------------------------------- le temps
