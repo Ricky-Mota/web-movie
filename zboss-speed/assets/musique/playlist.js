@@ -5,5 +5,10 @@
 //
 // Pour ajouter un titre : déposer le fichier MP3 dans assets/musique/ puis ajouter une ligne, par exemple :
 //   { titre: "Titre du morceau", artiste: "Nom de l'artiste", fichier: "nom-du-fichier.mp3", licence: true, accord: "réf. contrat, date" },
+//
+// Webradio en direct (comme les radios de voiture dans les grands jeux) : ajouter l'adresse du flux audio (https) :
+//   { titre: "Nom de la station", artiste: "Webradio", flux: "https://exemple.com/flux.mp3", licence: true, accord: "autorisation écrite de la radio, date" },
+// Une webradio diffusée dans un jeu public est une rediffusion : il faut l'accord écrit de la station
+// (et la redevance à la société de gestion des droits). Sans « licence: true », elle n'est pas jouée.
 window.ZBOSS_PLAYLIST = [
 ];
