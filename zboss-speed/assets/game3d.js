@@ -1175,10 +1175,11 @@
       obj.position.set(0, 0, 0);
       const mats = {};
       obj.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats[o.material.name.replace(/\..*$/, "")] = o.material; o.castShadow = !MOBILE; o.frustumCulled = false; } });
+      const restLA = {}; obj.traverse(b => { if (b.isBone) { const n = realName(b.name); if (n === "lowerarm_l" || n === "lowerarm_r") restLA[n.slice(-1)] = b.quaternion.clone(); } });
       const mixer = new THREE.AnimationMixer(obj), acts = {};
       for (const k in HUM.clips[v]) acts[k] = mixer.clipAction(HUM.clips[v][k]);
       const blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); blob.scale.set(.85, 1, .85); blob.position.y = .01; blob.renderOrder = 1; obj.add(blob);
-      h = { v, obj, mats, mixer, acts, cur: null, ped: null, blob };
+      h = { v, obj, mats, mixer, acts, cur: null, ped: null, blob, restLA };
       pool.push(h);
     }
     return h;
@@ -1203,6 +1204,26 @@
     bone.getWorldQuaternion(sq2); bone.parent.getWorldQuaternion(sq3);
     bone.quaternion.copy(sq3.invert().multiply(sq1.multiply(sq2)));
     bone.updateMatrixWorld(true);
+  }
+  // coudes (30/11) : les clips du modèle faisaient tourner l'avant-bras (coude vers l'extérieur, main qui pivote).
+  // Après l'animation, on repart de l'avant-bras au repos (sans torsion) et on le plie seulement vers l'avant,
+  // dans le plan du bras et de la direction de marche : ~10° à l'arrêt, ~22° en marchant, ~75° en courant.
+  const eU = new THREE.Vector3(), eF = new THREE.Vector3(), eD = new THREE.Vector3();
+  function elbowFix(h) {
+    if (!h.restLA || !h.cur || window.__noElbowFix) return;
+    const B = boneMap(h), run = h.cur === h.acts.run, walk = h.cur === h.acts.walk;
+    const ry = h.obj.rotation.y;
+    h.obj.updateMatrixWorld(true);
+    ["l", "r"].forEach((s, i) => {
+      const ua = B["upperarm_" + s], la = B["lowerarm_" + s], hd = B["hand_" + s]; if (!ua || !la || !hd || !h.restLA[s]) return;
+      la.quaternion.copy(h.restLA[s]); la.updateMatrixWorld(true);
+      la.getWorldPosition(eD); ua.getWorldPosition(eU); eU.subVectors(eD, eU).normalize();   // direction du bras
+      eF.set(Math.sin(ry), 0, Math.cos(ry)); eF.addScaledVector(eU, -eF.dot(eU));
+      if (eF.lengthSq() < 1e-4) return; eF.normalize();
+      const deg = run ? 75 : walk ? 22 : 10, th = deg * Math.PI / 180;
+      eD.copy(eU).multiplyScalar(Math.cos(th)).addScaledVector(eF, Math.sin(th));
+      aimBone(la, hd, eD);
+    });
   }
   function sitPose(h) {
     const B = boneMap(h), ry = h.obj.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry);
@@ -1290,6 +1311,7 @@
       else if (q.state === "dance") humPlay(h, "walk", .85);
       else humPlay(h, "idle", 1);
       h.mixer.update(dt);
+      if (q.state !== "sit" && q.state !== "down" && q.state !== "cower" && q.state !== "dance") elbowFix(h);
       if (HQ || q.player) try { lifeMotion(h, q, list, dt, sp > .2 || q.state === "dance"); } catch (e) { }
       if (q.player && HUM.tpl[h.v]) { playerKit(h); if (h.kit) {
         const B = boneMap(h); h.obj.updateMatrixWorld(true);
@@ -2162,6 +2184,7 @@
   }
   window.ZBOSS_3D = {
     portrait(o) { PORTRAIT = o || null; },
+    arms: () => { const out = []; for (const [q, h] of HUM.byPed) { if (!q.player) continue; const B = boneMap(h), f = new THREE.Vector3(Math.sin(h.obj.rotation.y), 0, Math.cos(h.obj.rotation.y)); ["l", "r"].forEach(s => { const a = B["upperarm_" + s].getWorldPosition(new THREE.Vector3()), b = B["lowerarm_" + s].getWorldPosition(new THREE.Vector3()), c = B["hand_" + s].getWorldPosition(new THREE.Vector3()), u = b.clone().sub(a).normalize(), v = c.clone().sub(b).normalize(); out.push({ s, clip: h.cur && h.cur.getClip().name, bend: +(Math.acos(Math.min(1, u.dot(v))) * 57.3).toFixed(0), fwd: +v.dot(f).toFixed(2), side: +v.dot(new THREE.Vector3(f.z, 0, -f.x)).toFixed(2), up: +v.y.toFixed(2), fix: !!h.restLA }); }); } return out; },
     signs: () => ({ cells: SIGNS.cells.size, total: [...SIGNS.byCell.values()].reduce((a, l) => a + l.length, 0) }),
     ok: true, render, hum: () => ({ ready: HUM.ready, n: HUM.byPed.size }), tags: () => [...TAGS].map(([id, t]) => ({ id, v: t.visible, x: +t.position.x.toFixed(1), z: +t.position.z.toFixed(1) })), cam: () => [camera.position.x, camera.position.z],
     camLabel: () => window.__zboss && window.__zboss.state && window.__zboss.state.room ? (ROOM3.cam === "large" ? "Plan large" : "Suivi") : CAM_NAMES[camMode],
