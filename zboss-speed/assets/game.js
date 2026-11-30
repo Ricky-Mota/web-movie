@@ -509,7 +509,7 @@
       if (st.lead === 2 && k === 0) ch.forEach(n => tone(root * semi(n), t, 2.2, "sine", .09, d));   // rumba : nappe douce, comme les chœurs
     }
     function trackPlay(vol) {
-      const L = (window.ZBOSS_PLAYLIST || []).filter(x => x && x.licence === true && (x.fichier || /^https:\/\//.test(x.flux || ""))); if (!L.length) return;
+      const L = (window.ZBOSS_PLAYLIST || []).filter(x => x && (x.licence === true || (x.test === true && /[?&]radiotest=1/.test(location.search))) && (x.fichier || /^https:\/\//.test(x.flux || ""))); if (!L.length) return;
       const src = x => x.flux || "assets/musique/" + x.fichier;   // flux = webradio en direct (https), fichier = MP3 local
       if (!TRACK.el) { TRACK.el = new window.Audio(); TRACK.el.preload = "auto"; TRACK.el.addEventListener("ended", () => { TRACK.i = (TRACK.i + 1) % L.length; TRACK.el.src = src(L[TRACK.i]); TRACK.el.play().catch(() => { }); }); TRACK.el.addEventListener("error", () => { TRACK.err = (TRACK.err || 0) + 1; if (TRACK.err < L.length) { TRACK.i = (TRACK.i + 1) % L.length; TRACK.el.src = src(L[TRACK.i]); TRACK.el.play().catch(() => { }); } else TRACK.dead = true; }); TRACK.i = (Math.random() * L.length) | 0; TRACK.el.src = src(L[TRACK.i]); }
       TRACK.el.volume = Math.max(0, Math.min(1, vol)); TRACK.now = L[TRACK.i];
@@ -2535,7 +2535,7 @@
   }
   // titres d'artistes (Koffi Olomide, Werrason, Innoss'B, JB Mpiana, Reddy Amisi…) : joués SEULEMENT si licence: true
   // dans assets/musique/playlist.js, une fois l'accord écrit signé avec l'artiste ou son label (voir ce fichier).
-  const PLAYLIST = (window.ZBOSS_PLAYLIST || []).filter(t => t && t.licence === true && (t.fichier || /^https:\/\//.test(t.flux || "")));   // MP3 sous licence ou webradio autorisée
+  const PLAYLIST = (window.ZBOSS_PLAYLIST || []).filter(t => t && (t.licence === true || (t.test === true && /[?&]radiotest=1/.test(location.search))) && (t.fichier || /^https:\/\//.test(t.flux || "")));   // MP3 sous licence ou webradio autorisée
   // bandeau « 🎵 En ce moment » : titre et artiste (espace publicitaire possible pour les artistes partenaires)
   let npLast = "", npT = 0;
   function nowPlayingUI() {

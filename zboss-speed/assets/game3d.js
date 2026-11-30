@@ -1142,6 +1142,9 @@
     // tête (30/11) : le signe était inversé (les passants tournaient la tête du mauvais côté, à l'opposé de la personne regardée).
     // rotation du modèle = PI/2 - q.a : pour regarder la cible, la tête tourne de (q.a - angle de la cible).
     if (h.lookAt && q.state !== "sit" && q.state !== "down" && q.state !== "dance") { const a = Math.atan2(h.lookAt.y - q.y, h.lookAt.x - q.x); want = angDiff(a, q.a); if (Math.abs(want) > 1.4) want = 0; want = Math.max(-.9, Math.min(.9, want)); }
+    // 30/11 soir : l'utilisateur trouve les têtes qui tournent peu professionnelles. La tête reste droite, dans l'axe du corps
+    // (on garde le calcul pour le réactiver un jour avec window.ZBOSS_HEADLOOK = true).
+    if (!window.ZBOSS_HEADLOOK) { h.yaw = 0; return; }
     h.yaw = (h.yaw || 0) + (want - (h.yaw || 0)) * Math.min(1, dt * 2.2);
     turnBone(B.neck_01, h.yaw * .4); turnBone(B.head, h.yaw * .6);
   }
