@@ -16,7 +16,7 @@ import {
   CAMPAIGN_MAX_DAYS, ambassadorFee, cannotHireAmbassador, LEAGUE_NAME, NPC_CLUBS, CLUB_MIN_AGE, CLUB_MAX_AGE, MATCH_GATE, clubStrength, playMatch, pairClubs, standings, seasonKey, scorersText, cannotRecruit, CLUB_CONTRACT_DAYS, cannotAddLogo, LOGOS_MAX_SHOWN,
   thoughtFacts, thoughtFallback, thoughtPrompt, cleanThought, THOUGHT_MODEL,
   TRAFFIC_TICKETS, trafficTicket, permitStatus, CLOCK, prelaunchBlocked, ownVehicle, opportunities, BIKE_ENERGY,
-  kindOfOffer, publicHousing, opportunity, hybridSuccess, eduLevel,
+  kindOfOffer, publicHousing, opportunity, hybridSuccess, eduLevel, sectorsFor,
 } from "./life.js";
 import { sendPush, newVapidKeys } from "./webpush.js";
 import { payConfigured, startDeposit, startPayout, readNotice } from "./paiement.js";
@@ -138,21 +138,22 @@ async function birth(db, compteId, now, offer, fondateur = false) {
       .bind(id, t.talent, t.level, parent ? 1 : 0, parent ? "formule parent" : null, parent ? now : null)),
   ];
   // logement public de départ (30/11) : tout personnage qui arrive adulte reçoit un logement selon son budget ; le bébé vit chez sa famille
-  if (offer && offer.age || adultEntry) {
+  if (SET.regles_entreprises && (offer && offer.age || adultEntry)) {
     const H = publicHousing(classe, r);
     stmts.push(db.prepare(`INSERT OR IGNORE INTO logements (personnage_id, statut, quartier, loyer, paye_jusqu, depuis) VALUES (?, 'public', ?, ?, ?, ?)`).bind(id, H.quartier, H.loyer, now + 7 * DAY, now),
       db.prepare(`UPDATE personnages SET quartier = ? WHERE id = ?`).bind(H.quartier, id));
   }
   stmts.push(db.prepare(`INSERT OR IGNORE INTO comptes_type (compte_id, type, le) VALUES (?, ?, ?)`).bind(compteId, offer ? kindOfOffer(offer.id) : "individuel", now));
   await db.batch(stmts);
-  if (offer && offer.employes) await foundCompany(db, id, who.lastName, offer, r, now);
+  if (SET.regles_entreprises && offer && offer.employes) await foundCompany(db, id, who.lastName, offer, r, now);
   return id;
 }
 
 // ---- PME / grande entreprise (30/11) : l'entreprise ouvre avec ses employés, de vrais personnages gérés par le jeu.
 // Chacun reçoit un logement public, une semaine de salaire d'avance, ses jauges (faim, santé, moral) et vit de sa paie.
 async function foundCompany(db, ownerId, ownerName, offer, r, now) {
-  const t = COMPANY_TYPES.find(x => x.id === offer.secteur) || COMPANY_TYPES[0], eid = uid();
+  const pickId = sectorsFor(offer, true).some(x => x.id === offer.secteurChoisi) ? offer.secteurChoisi : offer.secteur;
+  const t = COMPANY_TYPES.find(x => x.id === pickId) || COMPANY_TYPES[0], eid = uid();
   const nom = (offer.id === "grand" ? "Groupe " : "Ets ") + ownerName + " · " + t.nom;
   const H0 = publicHousing("moyenne", r);
   const stmts = [
@@ -180,6 +181,7 @@ async function foundCompany(db, ownerId, ownerName, offer, r, now) {
 
 // ---- journée des employés créés par le jeu : travail, paie par l'entreprise (caisse, sinon le patron), loyer et train de vie
 async function staffDay(db, now) {
+  if (!SET.regles_entreprises) return;   // bouton de l'administrateur
   const jour = dayKey(now);
   const { results } = await db.prepare(`SELECT pe.personnage_id AS pid, pe.entreprise_id AS eid, pe.du, e.proprietaire_id AS boss, e.type, m.salaire
       FROM paie_employes pe JOIN entreprises e ON e.id = pe.entreprise_id JOIN personnages p ON p.id = pe.personnage_id
@@ -1097,7 +1099,7 @@ async function createAccount(db, body, now, offer, fondateur) {
   const { hash, salt } = await hashPassword(pass);
   const id = uid();
   await db.prepare(`INSERT INTO comptes (id, email, pseudo, pass_hash, pass_salt, cree_le) VALUES (?, ?, ?, ?, ?, ?)`).bind(id, email, pseudo, hash, salt, now).run();
-  const pid = await birth(db, id, now, offer, fondateur);
+  const pid = await birth(db, id, now, body.secteur ? { ...offer, secteurChoisi: String(body.secteur) } : offer, fondateur);
   return { id, pid };
 }
 
@@ -1224,6 +1226,7 @@ const worker = {
       if (url.pathname === "/config.js") return new Response(`// 2 Life : configuration générée par le serveur\nwindow.ZBOSS_CONFIG = { SUPABASE_URL: "", SUPABASE_ANON_KEY: "" };\nwindow.TWO_LIFE_API = ${JSON.stringify(url.origin)};\n`,
         { headers: { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-cache" } });
       if (url.pathname === "/api/lancement" && req.method === "GET") return json(h, 200, await launch(db));
+      if (url.pathname === "/api/secteurs" && req.method === "GET") return json(h, 200, { actif: !!SET.regles_entreprises, secteurs: sectorsFor(OFFERS.find(o => o.id === url.searchParams.get("formule")), !!SET.regles_entreprises) });
       // ville en direct : WebSocket vers l'objet de la ville (le jeton de session voyage dans le sous-protocole)
       if (url.pathname === "/api/ville/direct") {
         if (req.headers.get("Upgrade") !== "websocket") return fail(h, 426, "WebSocket attendu.");
@@ -1941,7 +1944,7 @@ const worker = {
         // réussite hybride (30/11) : 50 % hasard du serveur + 50 % consignes du jour, multiplié par les atouts du personnage.
         // Un seul tirage par entreprise et par jour : recliquer ne change rien, on retente demain.
         const jour = dayKey(now), deja = await db.prepare(`SELECT ok, score FROM candidatures_emploi WHERE personnage_id = ? AND entreprise_id = ? AND jour = ?`).bind(p.id, e.id, jour).first();
-        let verdict = deja;
+        let verdict = SET.regles_entreprises ? deja : { ok: 1, score: 1 };
         if (!verdict) {
           const objs = (ch.inv || []).map(x => x.objet_id), nc = await db.prepare(`SELECT COUNT(*) AS n FROM consignes WHERE personnage_id = ? AND jour = ?`).bind(p.id, jour).first();
           const opp = opportunity({ tenue: ch.train ? ch.train.tenue : 50, reputation: ch.reputation || 0, edu: eduLevel(ch.dip || []), telephone: objs.includes("tel-simple"), smartphone: objs.some(x => x.startsWith("smartphone")) });
@@ -2020,6 +2023,7 @@ const worker = {
 
       if (url.pathname === "/api/entreprise/ouvrir" && req.method === "POST") {
         const t = COMPANY_TYPES.find(x => x.id === body.type);
+        if (t && t.nouveau && !SET.regles_entreprises) return fail(h, 409, "Cette activité ouvrira quand l'administrateur activera les nouvelles règles des entreprises.");
         const no = cannotOpenCompany(t, ageYears(p.ne_le, now), p.makuta);
         if (no) return fail(h, 409, no);
         const nom = companyName(t, p.nom, body.nom), eid = uid();

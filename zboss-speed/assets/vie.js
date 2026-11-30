@@ -14,7 +14,7 @@ import {
   protestChance, protestText, PROTEST_REP,
   CAMPAIGN_MAX_DAYS, ambassadorFee, cannotHireAmbassador, LEAGUE_NAME, NPC_CLUBS, CLUB_MIN_AGE, CLUB_MAX_AGE, MATCH_GATE, clubStrength, playMatch, pairClubs, standings, scorersText, cannotRecruit, CLUB_CONTRACT_DAYS,
   attemptTransaction, EMERGENCY_CARE, debtWithheld, recoveryPlan,
-  publicHousing, COMPANY_TYPES as CT_ALL,
+  publicHousing, COMPANY_TYPES as CT_ALL, sectorsFor,
 } from "../server/src/life.js";
 import { launchDemo } from "./lancement-demo.js";
 
@@ -366,7 +366,8 @@ const demo = {
       const H = publicHousing(d.origine.classe, r); d.perso.quartier = H.quartier;
       this.move(d, "🏠", `Le serveur t'attribue un logement public à ${H.quartier} : loyer social ${fmtMakuta(H.loyer)} par semaine, première semaine offerte.`);
       if (offer.employes) {   // PME (3 employés) ou grande entreprise (10) : de vrais personnages, chacun logé et payé par ta caisse
-        const t = CT_ALL.find(x => x.id === offer.secteur) || CT_ALL[0], noms = [];
+        const sid = sectorsFor(offer, true).some(x => x.id === body.secteur) ? body.secteur : offer.secteur;
+        const t = CT_ALL.find(x => x.id === sid) || CT_ALL[0], noms = [];
         for (let i = 0; i < offer.employes; i++) { const w = newIdentity(r), h2 = publicHousing(r() < .6 ? "pauvre" : "modeste", r); noms.push(`${w.firstName} ${w.lastName} (${h2.quartier})`); }
         this.move(d, "🏪", `${offer.id === "grand" ? "Groupe" : "Ets"} ${who.lastName} · ${t.nom} ouvre avec ${offer.employes} employés : ${noms.join(", ")}. Chacun a son logement, ses besoins, et vit de son salaire (${fmtMakuta(t.salaire)} par jour).`);
       }
@@ -1803,15 +1804,24 @@ function authLabel() {
   const f = (document.querySelector("input[name=formule]:checked") || {}).value;
   $("b-auth").textContent = !signup ? "Se connecter" : f === "petit" || f === "grand" ? "Entrer comme investisseur" : "Naître à Kinshasa";
 }
+// secteur d'activité (PME, grande entreprise) : liste donnée par le serveur, visible quand l'administrateur a activé les nouvelles règles
+async function showSectors() {
+  const f = (document.querySelector("input[name=formule]:checked") || {}).value, box = $("f-secteur");
+  const o = OFFERS.find(x => x.id === f);
+  let L = { actif: false, secteurs: [] };
+  if (o && o.employes) { try { L = API ? await call("/api/secteurs?formule=" + f) : { actif: true, secteurs: sectorsFor(o, true) }; } catch (e) { } }
+  box.hidden = !signup || !L.actif || !L.secteurs.length;
+  $("secteur").innerHTML = L.secteurs.map(x => `<option value="${x.id}"${x.id === o.secteur ? " selected" : ""}>${x.icone} ${x.nom} · ouverture ${fmtMakuta(x.prix)}</option>`).join("");
+}
 document.querySelectorAll("input[name=formule]").forEach(i => i.onchange = () => {
   if (i.dataset.closed) { i.checked = false; document.querySelector("input[name=formule][value=petit]").checked = true; toast("La naissance ouvre le jour du lancement officiel. Avant, seuls les investisseurs peuvent entrer."); }
-  authLabel();
+  authLabel(); showSectors();
 });
 function showAuth() {
   $("v-life").hidden = true; $("v-dead").hidden = true; $("v-auth").hidden = false;
   if (!launch) showLaunch();
   $("f-pseudo").hidden = !signup; $("f-formule").hidden = !signup;
-  authLabel(); $("launch").hidden = !signup || !launch || launch.demarre;
+  authLabel(); showSectors(); $("launch").hidden = !signup || !launch || launch.demarre;
   $("sw-text").textContent = signup ? "Déjà un compte ?" : "Pas encore de vie ?";
   $("sw").textContent = signup ? "Se connecter" : "Créer un compte";
   $("pass").autocomplete = signup ? "new-password" : "current-password";
@@ -1822,7 +1832,7 @@ $("f-auth").onsubmit = async e => {
   e.preventDefault();
   const b = $("b-auth"); b.disabled = true; $("auth-err").textContent = "";
   try {
-    const body = { email: $("email").value, motdepasse: $("pass").value, pseudo: $("pseudo").value, formule: (document.querySelector("input[name=formule]:checked") || {}).value };
+    const body = { email: $("email").value, motdepasse: $("pass").value, pseudo: $("pseudo").value, formule: (document.querySelector("input[name=formule]:checked") || {}).value, secteur: $("f-secteur").hidden ? undefined : $("secteur").value };
     if (!API && signup && body.motdepasse.length < 8) throw new Error("Le mot de passe doit faire au moins 8 caractères.");
     if (!API && signup && body.pseudo.trim().length < 2) throw new Error("Choisis un pseudo d'au moins 2 caractères.");
     const v = await call(signup ? "/api/inscription" : "/api/connexion", body);

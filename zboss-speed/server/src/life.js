@@ -664,7 +664,28 @@ export const COMPANY_TYPES = [
   { id: "ecole", nom: "École privée", icone: "🏫", prix: 400000, recette: 12000, job: "professeur", poste: "Professeur", talent: "etudes", salaire: 300, places: 6, desc: "Accueille des élèves et emploie des enseignants." },
   { id: "supermarche", nom: "Supermarché", icone: "🛒", prix: 800000, recette: 24000, job: "caissier", poste: "Caissier", talent: "commerce", salaire: 240, places: 8, desc: "Grand magasin qui approvisionne la ville." },
   { id: "hotel", nom: "Hôtel", icone: "🏨", prix: 1600000, recette: 48000, job: "receptionniste", poste: "Réceptionniste", talent: "parole", salaire: 260, places: 10, desc: "Chambres, restaurant et salles de fête." },
+  // 30/11 : activités ajoutées, ouvertes seulement quand l'administrateur active « Nouvelles règles des entreprises »
+  { id: "boulangerie", nouveau: true, nom: "Boulangerie", icone: "🥖", prix: 24000, recette: 720, job: "boulanger", poste: "Boulanger", talent: "cuisine", salaire: 160, places: 3, desc: "Pain et beignets chaque matin pour le quartier." },
+  { id: "couture", nouveau: true, nom: "Atelier de couture", icone: "🧵", prix: 14000, recette: 420, job: "couturier", poste: "Couturier", talent: "art", salaire: 150, places: 3, desc: "Pagnes, costumes et retouches sur mesure." },
+  { id: "mobilemoney", nouveau: true, nom: "Kiosque mobile money et crédit", icone: "📲", prix: 12000, recette: 380, job: "agent-mm", poste: "Agent mobile money", talent: "commerce", salaire: 140, places: 2, desc: "Dépôts, retraits et unités pour tout le quartier." },
+  { id: "garage", nouveau: true, nom: "Garage mécanique", icone: "🔧", prix: 40000, recette: 1200, job: "mecanicien", poste: "Mécanicien", talent: "technique", salaire: 200, places: 4, desc: "Répare voitures, motos et taxis." },
+  { id: "quincaillerie", nouveau: true, nom: "Quincaillerie", icone: "🧱", prix: 60000, recette: 1800, job: "vendeur-quinc", poste: "Vendeur en quincaillerie", talent: "commerce", salaire: 180, places: 3, desc: "Ciment, tôles, outils : tout pour construire." },
+  { id: "menuiserie", nouveau: true, nom: "Menuiserie", icone: "🪚", prix: 35000, recette: 1050, job: "menuisier", poste: "Menuisier", talent: "technique", salaire: 180, places: 4, desc: "Meubles, portes et fenêtres pour les maisons." },
+  { id: "agriculture", nouveau: true, nom: "Ferme et élevage", icone: "🌾", prix: 45000, recette: 1350, job: "agriculteur", poste: "Agriculteur", talent: "sport", salaire: 150, places: 6, desc: "Maïs, manioc, poulets et porcs pour nourrir la ville." },
+  { id: "transport", nouveau: true, nom: "Transport en commun", icone: "🚌", prix: 150000, recette: 4500, job: "chauffeur-bus", poste: "Chauffeur de bus", talent: "sport", salaire: 200, places: 8, desc: "Bus et fula-fula sur les grandes lignes de Kinshasa." },
+  { id: "construction", nouveau: true, nom: "Entreprise de construction", icone: "🏗️", prix: 300000, recette: 9000, job: "macon", poste: "Maçon", talent: "technique", salaire: 220, places: 12, desc: "Construit maisons et immeubles pour les joueurs." },
+  { id: "clinique", nouveau: true, nom: "Clinique privée", icone: "🏥", prix: 500000, recette: 15000, job: "infirmier", poste: "Infirmier", talent: "soin", salaire: 280, places: 10, desc: "Consultations, maternité et urgences." },
+  { id: "securite", nouveau: true, nom: "Société de gardiennage", icone: "🛡️", prix: 80000, recette: 2400, job: "gardien", poste: "Agent de sécurité", talent: "sport", salaire: 170, places: 10, desc: "Protège maisons, magasins et bureaux." },
+  { id: "station", nouveau: true, nom: "Station-service", icone: "⛽", prix: 400000, recette: 12000, job: "pompiste", poste: "Pompiste", talent: "commerce", salaire: 190, places: 6, desc: "Carburant pour voitures, motos et camions." },
+  { id: "imprimerie", nouveau: true, nom: "Imprimerie et cybercafé", icone: "🖨️", prix: 30000, recette: 900, job: "imprimeur", poste: "Opérateur d'imprimerie", talent: "etudes", salaire: 160, places: 3, desc: "Impressions, photocopies et internet." },
+  { id: "nettoyage", nouveau: true, nom: "Société de nettoyage", icone: "🧹", prix: 18000, recette: 540, job: "agent-nettoyage", poste: "Agent d'entretien", talent: "sport", salaire: 130, places: 8, desc: "Nettoie bureaux, hôtels et marchés." },
 ];
+// secteurs proposés à l'inscription d'une PME ou d'une grande entreprise (l'ouverture coûte au plus la moitié de l'investissement)
+export function sectorsFor(offer, actif) {
+  if (!offer || !offer.employes) return [];
+  const budget = offer.usd * USD_UNITS / 2;
+  return COMPANY_TYPES.filter(t => t.prix <= budget && (actif || !t.nouveau)).map(t => ({ id: t.id, nom: t.nom, icone: t.icone, prix: t.prix, desc: t.desc }));
+}
 // la caisse se remplit seule pendant 7 jours au plus : au-delà, le patron doit passer encaisser
 export const COMPANY_CAP_DAYS = 7;
 // chaque journée d'un employé rapporte à la caisse son salaire + 60 % (le salaire est payé par la caisse)
@@ -1133,6 +1154,7 @@ export const SETTINGS = [
   { id: "police", label: "Efficacité de la police", aide: "Chance d'être attrapé après un délit.", min: 0.25, max: 3 },
   { id: "destin", label: "Fréquence des événements", aide: "Paludisme, pluie, cadeaux… 0 = aucun.", min: 0, max: 3 },
   { id: "ia", label: "Pensées écrites par l'IA", aide: "0 = textes écrits à la main seulement. 1 = une petite IA écrit la pensée du jour (elle ne décide rien).", min: 0, max: 1 },
+  { id: "regles_entreprises", label: "Nouvelles règles des entreprises (30/11)", aide: "0 = désactivées. 1 = actives : PME avec 3 employés et grandes entreprises avec 10, logement public à l'arrivée, réussite 50 % hasard / 50 % consignes, nouvelles activités et choix du secteur. Réservé à l'administrateur.", min: 0, max: 1, def: 0 },
   { id: "depots", label: "Dépôts simulés après le lancement", aide: "0 = après le lancement, on ne peut plus créer d'e-makuta gratuitement au guichet (tant que l'argent réel n'est pas branché). 1 = autorisés (tests).", min: 0, max: 1, def: 0 },
 ];
 export const SET = Object.fromEntries(SETTINGS.map(s => [s.id, s.def ?? 1]));
