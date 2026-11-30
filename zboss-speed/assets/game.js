@@ -465,7 +465,10 @@
     let ctx = null, master, eng, engG, engF, sir, sirG, sirL, muted = false;
     function init() {
       if (ctx) return; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ctx.destination);
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { }   // iPhone : le son passe même si le bouton silencieux est activé
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 1;
+      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 4; comp.knee.value = 12; const post = ctx.createGain(); post.gain.value = 1.6;   // plus fort sans saturer
+      master.connect(comp); comp.connect(post); post.connect(ctx.destination);
       engF = ctx.createBiquadFilter(); engF.type = "lowpass"; engF.frequency.value = 500; engG = ctx.createGain(); engG.gain.value = 0.0;
       eng = ctx.createOscillator(); eng.type = "sawtooth"; eng.frequency.value = 50; eng.connect(engF); engF.connect(engG); engG.connect(master); eng.start();
       const e2 = ctx.createOscillator(); e2.type = "square"; e2.frequency.value = 25; const e2g = ctx.createGain(); e2g.gain.value = .25; e2.connect(e2g); e2g.connect(engF); e2.start();
@@ -495,15 +498,15 @@
       // nouveau morceau toutes les 16 mesures : autre tonalité, comme une radio qui enchaîne les titres
       if (i % 256 === 0) { mus.root = [196, 220, 174.6, 233.1, 207.7][(Math.random() * 5) | 0]; mus.song = SONGS[mus.style][(Math.random() * SONGS[mus.style].length) | 0]; }
       const root = mus.root || 196, semi = n => Math.pow(2, n / 12);
-      if (st.kick.includes(k)) kick(t, .5, d);
-      if (st.snare.includes(k)) hit(t, k === 14 ? .12 : .22, .12, 1800, "bandpass", d);
-      if (k % st.hat === 0) hit(t, (k % 4 === 2 ? .09 : .05), .045, 8000, "highpass", d);
-      const b = st.bass.find(x => x[0] === k); if (b) tone(root / 2 * semi(ch[0] + b[1]), t, .28, "triangle", .32, d);
+      if (st.kick.includes(k)) { kick(t, .7, d); hit(t, .18, .05, 2500, "bandpass", d); }   // le « clic » rend la grosse caisse audible sur les haut-parleurs de téléphone
+      if (st.snare.includes(k)) hit(t, k === 14 ? .2 : .35, .12, 1800, "bandpass", d);
+      if (k % st.hat === 0) hit(t, (k % 4 === 2 ? .14 : .08), .045, 8000, "highpass", d);
+      const b = st.bass.find(x => x[0] === k); if (b) { const bf = root / 2 * semi(ch[0] + b[1]); tone(bf, t, .28, "triangle", .4, d); tone(bf * 2, t, .22, "sawtooth", .07, d); }   // harmonique : la basse s'entend aussi sur téléphone
       if (k % st.lead === 0) {   // sebene : la guitare solo tourne sur les notes de l'accord, une octave plus haut
         const arp = [0, 1, 2, 1, 2, 0, 1, 2], n = ch[arp[(k / st.lead) % 8]] + (k >= 8 && st.lead === 1 ? 12 : 0);
-        tone(root * 2 * semi(n), t, .14, "triangle", .07, d); tone(root * 2 * semi(n) * 1.003, t, .09, "square", .012, d);
+        tone(root * 2 * semi(n), t, .16, "triangle", .24, d); tone(root * 2 * semi(n) * 1.003, t, .1, "square", .045, d);
       }
-      if (st.lead === 2 && k === 0) ch.forEach(n => tone(root * semi(n), t, 2.2, "sine", .035, d));   // rumba : nappe douce, comme les chœurs
+      if (st.lead === 2 && k === 0) ch.forEach(n => tone(root * semi(n), t, 2.2, "sine", .09, d));   // rumba : nappe douce, comme les chœurs
     }
     function trackPlay(vol) {
       const L = (window.ZBOSS_PLAYLIST || []).filter(x => x && x.licence === true && x.fichier); if (!L.length) return;
@@ -2518,7 +2521,7 @@
     if (R) { if (!RADIO.on) return [null]; if (PLAYLIST.length) return ["playlist", R.kind === "maison" || R.kind === "appart" ? 1 : .7, false]; return [G.hour >= 18 || G.hour < 5 ? "ndombolo" : "rumba", RADIO.vol * (R.kind === "maison" || R.kind === "appart" ? 1 : .7), false]; }
     const f = G.foot || G.player; let best = null, bd = 420;
     for (const o of PLACES) if ((o.type === "club" || o.type === "concert" || o.type === "piscine") && isOpen(o, G.hour)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < bd) { bd = d; best = o; } }
-    if (best) { const inside = G.foot && G.foot.inside === best; return [best.type === "piscine" ? "rumba" : "ndombolo", inside ? .6 : .45 * (1 - bd / 420), !inside]; }
+    if (best) { const inside = G.foot && G.foot.inside === best; return [best.type === "piscine" ? "rumba" : "ndombolo", inside ? .8 : Math.max(.45 * (1 - bd / 420), RADIO.on ? RADIO.vol * .6 : 0), !inside]; }
     // musique des vrais bars, nganda et boîtes du quartier : on l'entend en passant devant (étouffée par les murs)
     let lb = null, ld = 260;
     for (const l of LIEUX) { if (!(l[1] === "club" || /Bar|Lounge|Grillades/.test(l[4]))) continue; const dx = l[5] - f.x, dy = l[6] - f.y; if (Math.abs(dx) > ld || Math.abs(dy) > ld) continue; const d = Math.hypot(dx, dy), H = (window.ZBOSS_LIEUX.hours || {})[l[1]]; if (d < ld && isOpen({ hours: H }, G.hour)) { ld = d; lb = l; } }
@@ -2542,7 +2545,7 @@
     el.innerHTML = '<span class="np-ic">🎵</span><span class="np-tx"><b>' + (n.etouffe ? "Musique du bar · " : "En ce moment · ") + n.titre + "</b><small>" + n.artiste + (n.style ? " · " + STY[n.style] : "") + (n.vrai ? "" : " · composé par le jeu") + "</small></span>";
     el.classList.remove("np-in"); void el.offsetWidth; el.classList.add("np-in");
   }
-  const RADIO = { on: (() => { try { return localStorage.getItem("2life-radio") !== "0"; } catch (e) { return true; } })(), vol: .6 };
+  const RADIO = { on: (() => { try { return localStorage.getItem("2life-radio") !== "0"; } catch (e) { return true; } })(), vol: .9 };
   // le personnage du joueur entre vraiment dans le lieu (il disparaît derrière la porte), puis ressort
   function enterPlace(o) {
     const f = G.foot; if (!f || !lifeT(o) || o.id === "maison" || !isOpen(o, G.hour)) return false;

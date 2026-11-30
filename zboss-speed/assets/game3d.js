@@ -1086,32 +1086,15 @@
   const SKIN_BUMP = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"); const d = x.createImageData(128, 128);
     for (let k = 0; k < d.data.length; k += 4) { const n = (Math.random() - .5) * 16; d.data[k] = 128 + n; d.data[k + 1] = 128 + (Math.random() - .5) * 16; d.data[k + 2] = 255; d.data[k + 3] = 255; }
     x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 24); return t; })();
-  // cheveux crépus courts : petites boucles serrées (relief + variations de brun), mats comme de vrais cheveux
-  const HAIR_N = (() => { const N = 256, c = document.createElement("canvas"); c.width = c.height = N; const x = c.getContext("2d"), d = x.createImageData(N, N), hgt = new Float32Array(N * N);
-    for (let b = 0; b < 2600; b++) { const cx = Math.random() * N, cy = Math.random() * N, r = 1.5 + Math.random() * 2.2;
-      for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const dd = Math.hypot(i, j) / r; if (dd < 1) { const X = (Math.floor(cx) + i + N) % N, Y = (Math.floor(cy) + j + N) % N; hgt[Y * N + X] = Math.max(hgt[Y * N + X], Math.sqrt(1 - dd * dd)); } } }
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4, h0 = hgt[j * N + i], hx = hgt[j * N + (i + 1) % N] - h0, hy = hgt[((j + 1) % N) * N + i] - h0;
-      d.data[k] = 128 - hx * 90; d.data[k + 1] = 128 - hy * 90; d.data[k + 2] = 255; d.data[k + 3] = 255; }
-    x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); return t; })();
-  const HAIR_C = (() => { const N = 128, c = document.createElement("canvas"); c.width = c.height = N; const x = c.getContext("2d"); x.fillStyle = "#1a120e"; x.fillRect(0, 0, N, N);
-    for (let b = 0; b < 1400; b++) { x.fillStyle = Math.random() < .5 ? "rgba(58,40,30,.55)" : "rgba(8,6,5,.6)"; x.beginPath(); x.arc(Math.random() * N, Math.random() * N, .6 + Math.random() * 1.3, 0, 7); x.fill(); }
-    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); return t; })();
   function humPBR(m) {
     const name = (m.name || "").replace(/\..*$/, "");
-    if (!m.isMeshStandardMaterial || name === "eye") { if (m.isMeshStandardMaterial) { m.roughness = .04; m.envMapIntensity = 1.6; } return m; }
+    if (!m.isMeshStandardMaterial || name === "eye") { if (m.isMeshStandardMaterial) { m.roughness = .08; m.envMapIntensity = 1.2; } return m; }
     const P = new THREE.MeshPhysicalMaterial({ name: m.name, map: m.map, color: m.color, skinning: true, roughness: m.roughness, metalness: 0, transparent: m.transparent, alphaTest: m.alphaTest, side: m.side });
-    if (name === "skin") { P.roughness = .52; P.clearcoat = .18; P.clearcoatRoughness = .5; P.normalMap = SKIN_BUMP; P.normalScale.set(.1, .1); P.envMapIntensity = .6; P.sheen = new THREE.Color(.09, .06, .05); P.emissive = new THREE.Color(.035, .015, .008); if (P.map) P.color.setRGB(.9, .95, 1); }   // léger rebond lumineux sous la peau (évite le teint « plastique » rouge)
+    if (name === "skin") { P.roughness = .5; P.clearcoat = .12; P.clearcoatRoughness = .45; P.normalMap = SKIN_BUMP; P.normalScale.set(.12, .12); P.envMapIntensity = .55; P.sheen = new THREE.Color(.18, .1, .08); }
     else if (name === "shirt" || name === "pants" || name === "wax") { P.roughness = name === "pants" ? .78 : .85; P.normalMap = WEAVE; P.normalScale.set(.35, .35); P.sheen = new THREE.Color(.12, .12, .12); P.envMapIntensity = .35; }
     else if (name === "shoes") { P.roughness = .32; P.clearcoat = .5; P.clearcoatRoughness = .25; P.envMapIntensity = .9; }
-    else if (/^hair/.test(name)) { P.roughness = .82; P.map = HAIR_C; P.color = new THREE.Color(1, 1, 1); P.normalMap = HAIR_N; P.normalScale.set(1.4, 1.4); P.sheen = new THREE.Color(.06, .05, .045); P.envMapIntensity = .25; }
+    else if (/^hair/.test(name)) { P.roughness = .42; P.sheen = new THREE.Color(.25, .22, .2); P.envMapIntensity = .6; }
     return P;
-  }
-  // boîte aux arêtes arrondies (tissu rembourré) : chaque sommet est ramené vers la boîte intérieure puis repoussé d'un rayon r
-  function softBox(w, h, d, r) {
-    const g = new THREE.BoxGeometry(w, h, d, 8, 8, 8), P = g.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
-    const iw = w / 2 - r, ih = h / 2 - r, id = d / 2 - r;
-    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); c.set(Math.max(-iw, Math.min(iw, v.x)), Math.max(-ih, Math.min(ih, v.y)), Math.max(-id, Math.min(id, v.z))); v.sub(c).setLength(r).add(c); P.setXYZ(i, v.x, v.y, v.z); }
-    g.computeVertexNormals(); return g;
   }
   // accessoires du personnage du joueur : montre, sac à dos, smartphone à la main quand il s'arrête
   function playerKit(h) {
@@ -1125,17 +1108,11 @@
     const glass = new THREE.Mesh(new THREE.CircleGeometry(.014, 20), new THREE.MeshPhysicalMaterial({ color: "#0b1d33", roughness: .05, clearcoat: 1, metalness: .2 })); glass.rotation.y = Math.PI / 2; glass.position.x = .0445; watch.add(glass);
     watch.scale.setScalar(si); watch.position.set(0, -.02 * si, 0); B.hand_l.add(watch);
     // sac à dos en tissu technique, bretelles et fermeture
-    const pack = new THREE.Group(), sp = inv(B.spine_03), cloth = new THREE.MeshPhysicalMaterial({ color: new THREE.Color("#1d2b3a").convertSRGBToLinear(), roughness: .78, normalMap: WEAVE, normalScale: new THREE.Vector2(.4, .4) });
-    // corps arrondi et rembourré (plus de « boîte »), poche avant bombée, rabat, poignée, bretelles galbées
-    const body = new THREE.Mesh(softBox(.3, .4, .15, .055), cloth); pack.add(body);
-    const pocket = new THREE.Mesh(softBox(.22, .16, .05, .022), new THREE.MeshPhysicalMaterial({ color: new THREE.Color("#e8a317").convertSRGBToLinear(), roughness: .66, normalMap: WEAVE, normalScale: new THREE.Vector2(.3, .3) })); pocket.position.set(0, -.08, -.085); pack.add(pocket);
-    const flap = new THREE.Mesh(softBox(.27, .09, .16, .035), cloth); flap.position.set(0, .17, -.005); pack.add(flap);
-    const zip = new THREE.Mesh(new THREE.TorusGeometry(.105, .004, 6, 24, Math.PI), metal); zip.rotation.z = Math.PI; zip.position.set(0, -.02, -.111); zip.scale.set(1, .55, 1); pack.add(zip);
-    const pull = new THREE.Mesh(new THREE.BoxGeometry(.012, .03, .004), metal); pull.position.set(.06, -.06, -.113); pack.add(pull);
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(.035, .008, 6, 14, Math.PI), new THREE.MeshStandardMaterial({ color: "#101820", roughness: .8 })); handle.position.set(0, .215, .02); pack.add(handle);
-    const strapM = new THREE.MeshStandardMaterial({ color: new THREE.Color("#101820").convertSRGBToLinear(), roughness: .8 });
-    [-1, 1].forEach(k => { const c = new THREE.CatmullRomCurve3([new THREE.Vector3(k * .08, .15, .07), new THREE.Vector3(k * .09, .21, .17), new THREE.Vector3(k * .1, .08, .3), new THREE.Vector3(k * .11, -.14, .27)]);
-      const st = new THREE.Mesh(new THREE.TubeGeometry(c, 12, .016, 6), strapM); st.scale.set(1, 1, 1); pack.add(st); });
+    const pack = new THREE.Group(), sp = inv(B.spine_03), cloth = new THREE.MeshPhysicalMaterial({ color: "#1d2b3a", roughness: .7, sheen: new THREE.Color(.1, .1, .12), normalMap: WEAVE, normalScale: new THREE.Vector2(.4, .4) });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(.3, .38, .14), cloth); pack.add(body);
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(.22, .14, .05), new THREE.MeshPhysicalMaterial({ color: "#e8a317", roughness: .6 })); pocket.position.set(0, -.08, -.08); pack.add(pocket);
+    const zip = new THREE.Mesh(new THREE.BoxGeometry(.24, .008, .01), metal); zip.position.set(0, .12, -.072); pack.add(zip);
+    [-1, 1].forEach(k => { const st = new THREE.Mesh(new THREE.BoxGeometry(.04, .42, .02), new THREE.MeshStandardMaterial({ color: "#101820", roughness: .8 })); st.position.set(k * .09, .02, .16); pack.add(st); });
     pack.traverse(o => { if (o.isMesh) o.castShadow = !MOBILE; });
     h.packG = pack; scene.add(pack);
     // smartphone (verre et cadre métal) dans la main droite à l'arrêt
@@ -1325,12 +1302,12 @@
       else if (q.state === "dance") humPlay(h, "walk", .85);
       else humPlay(h, "idle", 1);
       h.mixer.update(dt);
-      if (q.state !== "sit" && q.state !== "down" && q.state !== "cower" && q.state !== "dance") elbowFix(h);
+      if (window.ZBOSS_ELBOWFIX && q.state !== "sit" && q.state !== "down" && q.state !== "cower" && q.state !== "dance") elbowFix(h);   // désactivé (30/11) : l'utilisateur préfère les bras d'origine
       if (HQ || q.player) try { lifeMotion(h, q, list, dt, sp > .2 || q.state === "dance"); } catch (e) { }
       if (q.player && HUM.tpl[h.v]) { playerKit(h); if (h.kit) {
         const B = boneMap(h); h.obj.updateMatrixWorld(true);
         const s3 = B.spine_03, fw = humV2.set(Math.cos(q.a), 0, Math.sin(q.a));
-        if (s3 && h.packG) { s3.getWorldPosition(humV1); h.packG.position.copy(humV1).addScaledVector(fw, -.18); h.packG.position.y -= .03; h.packG.rotation.set(0, Math.PI / 2 - q.a, 0); h.packG.visible = h.obj.visible && q.state !== "sit" && q.state !== "down"; }
+        if (s3 && h.packG) { s3.getWorldPosition(humV1); h.packG.position.copy(humV1).addScaledVector(fw, -.2); h.packG.position.y -= .05; h.packG.rotation.set(0, Math.PI / 2 - q.a, 0); h.packG.visible = h.obj.visible && q.state !== "sit" && q.state !== "down"; }
         const still = sp < .2 && q.state !== "sit" && q.state !== "down" && q.state !== "dance" && !q.inside;
         if (h.phone && B.hand_r) { B.hand_r.getWorldPosition(humV1); h.phone.position.copy(humV1).addScaledVector(fw, .05); h.phone.position.y += .02; h.phone.rotation.set(-.9, Math.PI / 2 - q.a, 0); h.phone.visible = still && h.obj.visible; }
       } }
