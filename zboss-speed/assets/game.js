@@ -465,7 +465,7 @@
     let ctx = null, master, eng, engG, engF, sir, sirG, sirL, muted = false;
     function init() {
       if (ctx) return; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.55; master.connect(ctx.destination);
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ctx.destination);
       engF = ctx.createBiquadFilter(); engF.type = "lowpass"; engF.frequency.value = 500; engG = ctx.createGain(); engG.gain.value = 0.0;
       eng = ctx.createOscillator(); eng.type = "sawtooth"; eng.frequency.value = 50; eng.connect(engF); engF.connect(engG); engG.connect(master); eng.start();
       const e2 = ctx.createOscillator(); e2.type = "square"; e2.frequency.value = 25; const e2g = ctx.createGain(); e2g.gain.value = .25; e2.connect(e2g); e2g.connect(engF); e2.start();
@@ -482,7 +482,7 @@
     }
     // ---- musique congolaise composée par le jeu (aucun enregistrement d'artiste) : rumba lente ou ndombolo rapide.
     // Batterie (grosse caisse, caisse claire, charleston « tcha-tcha »), basse, guitare solo « sebene » en arpèges rapides.
-    let mus = null, NOISE = null;
+    let mus = null, NOISE = null; const TRACK = { el: null, i: 0, now: null };
     const PROG = [[0, 4, 7], [5, 9, 12], [7, 11, 14], [5, 9, 12]];   // I – IV – V – IV, la grille classique de la rumba
     const STY = { soukous: { bpm: 140, kick: [0, 8], snare: [4, 12], hat: 1, bass: [[0, 0], [3, 7], [6, 12], [8, 0], [11, 7], [14, 12]], lead: 1 }, ndombolo: { bpm: 132, kick: [0, 4, 8, 12], snare: [4, 12, 14], hat: 1, bass: [[0, 0], [6, 7], [8, 12], [11, 7], [14, 4]], lead: 1 }, rumba: { bpm: 104, kick: [0, 10], snare: [8], hat: 2, bass: [[0, 0], [6, 7], [10, 12], [12, 7]], lead: 2 } };
     function tone(f, t, dur, type, vol, dest) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + .05); }
@@ -503,10 +503,16 @@
       }
       if (st.lead === 2 && k === 0) ch.forEach(n => tone(root * semi(n), t, 2.2, "sine", .035, d));   // rumba : nappe douce, comme les chœurs
     }
+    function trackPlay(vol) {
+      const L = (window.ZBOSS_PLAYLIST || []).filter(x => x && x.licence === true && x.fichier); if (!L.length) return;
+      if (!TRACK.el) { TRACK.el = new window.Audio(); TRACK.el.preload = "auto"; TRACK.el.addEventListener("ended", () => { TRACK.i = (TRACK.i + 1) % L.length; TRACK.el.src = "assets/musique/" + L[TRACK.i].fichier; TRACK.el.play().catch(() => { }); }); TRACK.i = (Math.random() * L.length) | 0; TRACK.el.src = "assets/musique/" + L[TRACK.i].fichier; }
+      TRACK.el.volume = Math.max(0, Math.min(1, vol)); TRACK.now = L[TRACK.i];
+      if (TRACK.el.paused) TRACK.el.play().catch(() => { });
+    }
     return {
-      init, get muted() { return muted; },
+      init, get muted() { return muted; }, get track() { return TRACK.now || null; },
 
-      toggle() { muted = !muted; if (master) master.gain.setTargetAtTime(muted ? 0 : .55, ctx.currentTime, .05); return muted; },
+      toggle() { muted = !muted; if (master) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, .05); if (TRACK.el) TRACK.el.muted = muted; return muted; },
       // moteur (30/11) : plus doux ; à pied, silence (avant, le bourdonnement de la voiture restait même en marchant)
       update(speedRatio, throttle, sirenLevel, running, engineLevel) {
         if (!ctx) return; const t = ctx.currentTime, lv = engineLevel === undefined ? 1 : engineLevel;
@@ -522,8 +528,11 @@
       // style : "ndombolo" | "rumba" | null ; level 0–1 ; muffle : entendue de dehors (à travers les murs)
       music(style, level, muffle) {
         if (!ctx) return; const t = ctx.currentTime;
+        // radio des vrais titres sous licence : un lecteur audio qui enchaîne la playlist
+        if (style === "playlist") { if (mus) { mus.out.disconnect(); mus = null; } trackPlay(muted ? 0 : level); return; }
+        if (TRACK.el && !TRACK.el.paused) TRACK.el.pause();
         if (!style) { if (mus) { mus.out.gain.setTargetAtTime(0, t, .4); if (mus.out.gain.value < .01) { mus.out.disconnect(); mus = null; } } return; }
-        if (!mus || mus.style !== style) { if (mus) mus.out.disconnect(); const out = ctx.createGain(); out.gain.value = 0; const fl = ctx.createBiquadFilter(); fl.type = "lowpass"; fl.frequency.value = 16000; const bus = ctx.createGain(); bus.gain.value = .55; bus.connect(fl); fl.connect(out); out.connect(master); mus = { style, out, fl, bus, i: 0, next: t + .05 }; }
+        if (!mus || mus.style !== style) { if (mus) mus.out.disconnect(); const out = ctx.createGain(); out.gain.value = 0; const fl = ctx.createBiquadFilter(); fl.type = "lowpass"; fl.frequency.value = 16000; const bus = ctx.createGain(); bus.gain.value = .9; bus.connect(fl); fl.connect(out); out.connect(master); mus = { style, out, fl, bus, i: 0, next: t + .05 }; }
         mus.out.gain.setTargetAtTime(muted ? 0 : level, t, .3); mus.fl.frequency.setTargetAtTime(muffle ? 650 : 16000, t, .3);
         const st = STY[style], dt = 60 / st.bpm / 4;
         if (mus.next < t - .5) mus.next = t + .02;
@@ -2506,13 +2515,17 @@
     // musique des vrais bars, nganda et boîtes du quartier : on l'entend en passant devant (étouffée par les murs)
     let lb = null, ld = 260;
     for (const l of LIEUX) { if (!(l[1] === "club" || /Bar|Lounge|Grillades/.test(l[4]))) continue; const dx = l[5] - f.x, dy = l[6] - f.y; if (Math.abs(dx) > ld || Math.abs(dy) > ld) continue; const d = Math.hypot(dx, dy), H = (window.ZBOSS_LIEUX.hours || {})[l[1]]; if (d < ld && isOpen({ hours: H }, G.hour)) { ld = d; lb = l; } }
-    if (lb) return [G.hour >= 18 || G.hour < 5 ? "ndombolo" : "rumba", .38 * (1 - ld / 260) + (RADIO.on ? RADIO.vol : 0), true];
+    if (lb) return [G.hour >= 18 || G.hour < 5 ? "ndombolo" : "rumba", .75 * (1 - ld / 260) + (RADIO.on ? RADIO.vol * .5 : 0), true];
     // radio du personnage : rumba le jour, ndombolo et soukous le soir (musique composée par le jeu, aucun titre d'artiste)
     if (!RADIO.on) return [null];
+    if (PLAYLIST.length) return ["playlist", 1, false];   // vrais titres, seulement ceux dont la licence est signée
     const night = G.hour >= 18 || G.hour < 5;
     return [night ? (Math.floor(G.t / 240) % 2 ? "soukous" : "ndombolo") : "rumba", RADIO.vol, false];
   }
-  const RADIO = { on: (() => { try { return localStorage.getItem("2life-radio") !== "0"; } catch (e) { return true; } })(), vol: .2 };
+  // titres d'artistes (Koffi Olomide, Werrason, Innoss'B, JB Mpiana, Reddy Amisi…) : joués SEULEMENT si licence: true
+  // dans assets/musique/playlist.js, une fois l'accord écrit signé avec l'artiste ou son label (voir ce fichier).
+  const PLAYLIST = (window.ZBOSS_PLAYLIST || []).filter(t => t && t.licence === true && t.fichier);
+  const RADIO = { on: (() => { try { return localStorage.getItem("2life-radio") !== "0"; } catch (e) { return true; } })(), vol: .6 };
   // le personnage du joueur entre vraiment dans le lieu (il disparaît derrière la porte), puis ressort
   function enterPlace(o) {
     const f = G.foot; if (!f || !lifeT(o) || o.id === "maison" || !isOpen(o, G.hour)) return false;
@@ -3562,5 +3575,5 @@
   window.ZBOSS_WORLD = { busNet, addObst, OBST, W, H, C, MW, MH, mask, MAP, ROADS, FILL, walkBlocked, SHOPS, PLACES, BILLBOARDS, BENCHES, LIGHTS, lightState, isOpen, SHOP_W, SHOP_D, SHOP_DOOR, nodes, nodesNear, nearestNode, solidAt, groundAt, angDiff, rand };
   // outil d'aperçu : réseau routier et tracé d'une ligne de bus passant devant une liste de lieux
   const lineRoute = ids => { const st = ids.map(id => PLACES.find(o => o.id === id)).filter(Boolean).map(o => nearestNode(o.door.x, o.door.y)), out = []; st.forEach((n, k) => { const P = findPath(n, st[(k + 1) % st.length]) || []; P.forEach(i => out.push([nodes[i].x, nodes[i].y])); }); return out; };
-  window.__zboss = { music: () => musicFor(), redAhead: c => redAhead(c), lightOf: i => LIGHTS[i], roadAudit: () => G.traffic.concat(G.buses || []).map(c => { const L = LIGHTS.find(L => Math.hypot(L.x - c.x, L.y - c.y) < L.w / 2); return { c, L: L ? LIGHTS.indexOf(L) : -1, red: L ? redFor(L, c.a, G.t) === "r" && redFor(L, c.a, G.t - 1.5) === "r" : false, to: c.to, lt: L ? L.n : -1 }; }), interior: o => openInterior(o || G.nearLife), roads: () => nodes.map(n => [n.x, n.y, n.nb]), lineRoute, line1: () => busNet().route.map(i => [nodes[i].x, nodes[i].y]), places: () => PLACES.map(o => [o.id, o.nom, o.icone, o.x, o.y]), room: (id, watch) => { const o = PLACES.find(x => x.id === id); return o ? openRoom(o, watch) : false; }, get roomState() { const R = G.room; return R && { kind: R.kind, n: R.people.length, people: R.people.map(q => ({ role: q.role || (q.player ? "moi" : "client"), s: q.state, d: q.doing || "", x: Math.round(q.x), y: Math.round(q.y) })) }; }, closeRoom: () => closeRoom(), atHome: d => atHome(d || "🏠 test"), taxi: (moto, crash) => { callTaxi(); if (G.auto) { G.auto.moto = moto; G.auto.crash = crash; } return G.auto && G.auto.phase; }, gombeY: () => GOMBE_Y, home: q => { const o = homeOf(q || G.peds.find(p => !p.staff && !p.tourist)); return o && openRoom(o, true) && o; }, bld: (x, y, r) => bldNear(x, y, r || 90), virt: o => openRoom(o, true), talk: q => talkTo(q), get state() { return G; }, start: () => start(chosen), spawnCop, keys, touch, act: () => { actPressed = true; }, sortie: m => autoToggle(true, m), auto: m => autoToggle(true, m, true), sorties: openSorties, plan: openPlan, me: showMe, setHour: h => { G.hour = h; }, live: () => ({ others: (G && G.others || []).map(o => ({ nom: o.nom, x: Math.round(o.x), y: Math.round(o.y), m: o.m, ped: !!o.ped })), ws: LIVE.ws ? LIVE.ws.readyState : -1, online: LIVE.online }), liveStep: dt => liveStep(dt || 1 / 30), step: (n, dt) => { for (let i = 0; i < n && G && !G.paused; i++) update(dt || 1 / 30); } };
+  window.__zboss = { music: () => musicFor(), track: () => Audio.track, redAhead: c => redAhead(c), lightOf: i => LIGHTS[i], roadAudit: () => G.traffic.concat(G.buses || []).map(c => { const L = LIGHTS.find(L => Math.hypot(L.x - c.x, L.y - c.y) < L.w / 2); return { c, L: L ? LIGHTS.indexOf(L) : -1, red: L ? redFor(L, c.a, G.t) === "r" && redFor(L, c.a, G.t - 1.5) === "r" : false, to: c.to, lt: L ? L.n : -1 }; }), interior: o => openInterior(o || G.nearLife), roads: () => nodes.map(n => [n.x, n.y, n.nb]), lineRoute, line1: () => busNet().route.map(i => [nodes[i].x, nodes[i].y]), places: () => PLACES.map(o => [o.id, o.nom, o.icone, o.x, o.y]), room: (id, watch) => { const o = PLACES.find(x => x.id === id); return o ? openRoom(o, watch) : false; }, get roomState() { const R = G.room; return R && { kind: R.kind, n: R.people.length, people: R.people.map(q => ({ role: q.role || (q.player ? "moi" : "client"), s: q.state, d: q.doing || "", x: Math.round(q.x), y: Math.round(q.y) })) }; }, closeRoom: () => closeRoom(), atHome: d => atHome(d || "🏠 test"), taxi: (moto, crash) => { callTaxi(); if (G.auto) { G.auto.moto = moto; G.auto.crash = crash; } return G.auto && G.auto.phase; }, gombeY: () => GOMBE_Y, home: q => { const o = homeOf(q || G.peds.find(p => !p.staff && !p.tourist)); return o && openRoom(o, true) && o; }, bld: (x, y, r) => bldNear(x, y, r || 90), virt: o => openRoom(o, true), talk: q => talkTo(q), get state() { return G; }, start: () => start(chosen), spawnCop, keys, touch, act: () => { actPressed = true; }, sortie: m => autoToggle(true, m), auto: m => autoToggle(true, m, true), sorties: openSorties, plan: openPlan, me: showMe, setHour: h => { G.hour = h; }, live: () => ({ others: (G && G.others || []).map(o => ({ nom: o.nom, x: Math.round(o.x), y: Math.round(o.y), m: o.m, ped: !!o.ped })), ws: LIVE.ws ? LIVE.ws.readyState : -1, online: LIVE.online }), liveStep: dt => liveStep(dt || 1 / 30), step: (n, dt) => { for (let i = 0; i < n && G && !G.paused; i++) update(dt || 1 / 30); } };
 })();
