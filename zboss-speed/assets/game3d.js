@@ -326,6 +326,45 @@
     m.position.set(b.x, b.y + (b.top ? b.w * .2 + 1 : 0), b.z); m.rotation.y = b.ry; scene.add(m);
     if (b.top) { const pole = new THREE.Mesh(new THREE.BoxGeometry(.2, 1.2, .2), new THREE.MeshStandardMaterial({ color: "#333" })); pole.position.set(b.x, b.y + .6, b.z); scene.add(pole); }
   });
+  // ------------------------------------------------------------ Enseignes des vrais commerces de Kinshasa (noms inventés)
+  // Une enseigne lumineuse sur la façade côté rue. Construites par quartiers (carrés de 300 m) autour de la caméra,
+  // libérées quand on s'éloigne : quelques centaines d'enseignes sans exploser la mémoire du téléphone.
+  const SIGN_COL = { resto: "#ff8a3d", club: "#d946ef", eglise: "#60a5fa", magasin: "#f472b6", phones: "#22d3ee", alim: "#4ade80", hopital: "#f87171", office: "#fbbf24", openspace: "#a3a3a3" };
+  const SIGNS = { cells: new Map(), byCell: new Map(), t: 0, n: 0 };
+  {
+    const SC = 300;
+    MAP.buildings.forEach(b => { const l = b.lieu; if (!l || b[0] < 0) return; const k = ((l[5] * S / SC) | 0) + "_" + ((l[6] * S / SC) | 0); let a = SIGNS.byCell.get(k); if (!a) SIGNS.byCell.set(k, a = []); a.push({ l, h: b[0] / 10 }); });
+    SIGNS.SC = SC;
+  }
+  function signCell(list) {
+    const SW = 512, SH = 112, cv = document.createElement("canvas"); cv.width = SW; cv.height = SH * list.length; const c = cv.getContext("2d");
+    list.forEach(({ l }, i) => {
+      const y = i * SH, col = SIGN_COL[l[1]] || "#ff8a3d";
+      c.fillStyle = "#111318"; c.fillRect(0, y, SW, SH);
+      c.fillStyle = col; c.fillRect(0, y, 14, SH); c.fillRect(0, y + SH - 6, SW, 6);
+      c.font = "60px sans-serif"; c.textBaseline = "middle"; c.textAlign = "center"; c.fillStyle = "#fff"; c.fillText(l[2], 62, y + SH / 2 - 2);
+      c.textAlign = "left"; let fs = 44; c.font = `800 ${fs}px sans-serif`; while (c.measureText(l[3]).width > SW - 120 && fs > 22) { fs -= 2; c.font = `800 ${fs}px sans-serif`; }
+      c.fillStyle = "#fff"; c.fillText(l[3], 104, y + SH * .38);
+      c.font = "500 24px sans-serif"; c.fillStyle = col; c.fillText(l[4].toUpperCase(), 106, y + SH * .76);
+    });
+    const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.anisotropy = 4;
+    const P = [], U = [], I = [];
+    list.forEach(({ l, h }, i) => {
+      const [, , , , , fx, fy, an, fl] = l, nx = Math.cos(an), nz = Math.sin(an), tx = -nz, tz = nx;
+      const w = Math.max(3, Math.min(fl * S * .7, 8)), hh = w * SH / SW, cy = Math.max(2.2, Math.min(h - hh / 2 - .3, 3.6));
+      const x = fx * S + nx * .12, z = fy * S + nz * .12, v0 = 1 - (i + 1) / list.length, v1 = 1 - i / list.length, n0 = P.length / 3;
+      // face visible depuis la rue (même sens que la normale extérieure)
+      [[-1, -1, 0, v0], [1, -1, 1, v0], [1, 1, 1, v1], [-1, 1, 0, v1]].forEach(([a, b2, u, v]) => { P.push(x - tx * a * w / 2, cy + b2 * hh / 2, z - tz * a * w / 2); U.push(u, v); });
+      I.push(n0, n0 + 1, n0 + 2, n0, n0 + 2, n0 + 3);
+    });
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); scene.add(m); return m;
+  }
+  function updateSigns(cx, cz) {
+    const SC = SIGNS.SC, gx = (cx / SC) | 0, gz = (cz / SC) | 0;
+    for (let i = gx - 1; i <= gx + 1; i++) for (let j = gz - 1; j <= gz + 1; j++) { const k = i + "_" + j, L = SIGNS.byCell.get(k); if (L && !SIGNS.cells.has(k)) SIGNS.cells.set(k, signCell(L)); }
+    SIGNS.cells.forEach((m, k) => { const [i, j] = k.split("_").map(Number); if (Math.abs(i - gx) > 2 || Math.abs(j - gz) > 2) { scene.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); SIGNS.cells.delete(k); } });
+  }
   function instanced(list, geo, mat, fn, shadow) {
     const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
     im.count = list.length;
@@ -2094,6 +2133,7 @@
     updateShops(G);
     updatePlaces(G);
     if (PORTRAIT) portraitCam();
+    updateSigns(camera.position.x, camera.position.z);
     fillCull(); skyG.position.copy(camera.position); draw();
   }
 
@@ -2106,6 +2146,7 @@
     camera.fov = 55; camera.updateProjectionMatrix();
     camera.position.set(cx + Math.cos(a) * 260, 80, cz + Math.sin(a) * 260); camera.lookAt(cx, 10, cz);
     sunLight.position.set(cx - 120, 140, cz - 80); sunLight.target.position.set(cx, 0, cz);
+    updateSigns(cx, cz);
     fillCull(); skyG.position.copy(camera.position); draw();
   }
   requestAnimationFrame(idle);
@@ -2113,6 +2154,7 @@
   // vue portrait (outil de contrôle des personnages) : caméra face au personnage du joueur
   let PORTRAIT = null;
   function portraitCam() {
+    if (PORTRAIT.at) { camera.position.set(...PORTRAIT.at); camera.lookAt(...PORTRAIT.to); return; }   // vue libre de contrôle
     let h = null; for (const [q, x] of HUM.byPed) if (q.player) { h = x; break; }
     if (!h) return; const B = boneMap(h), hd = B.head || B.neck_01; if (!hd) return;
     const p = new THREE.Vector3(); hd.getWorldPosition(p); const yaw = h.obj.rotation.y + (PORTRAIT.a || 0), d = PORTRAIT.d || 1.1;
@@ -2120,6 +2162,7 @@
   }
   window.ZBOSS_3D = {
     portrait(o) { PORTRAIT = o || null; },
+    signs: () => ({ cells: SIGNS.cells.size, total: [...SIGNS.byCell.values()].reduce((a, l) => a + l.length, 0) }),
     ok: true, render, hum: () => ({ ready: HUM.ready, n: HUM.byPed.size }), tags: () => [...TAGS].map(([id, t]) => ({ id, v: t.visible, x: +t.position.x.toFixed(1), z: +t.position.z.toFixed(1) })), cam: () => [camera.position.x, camera.position.z],
     camLabel: () => window.__zboss && window.__zboss.state && window.__zboss.state.room ? (ROOM3.cam === "large" ? "Plan large" : "Suivi") : CAM_NAMES[camMode],
     room: () => ({ key: ROOM3.key, peds: ROOM3.proxies.size, hum: HUM.byPed.size }),

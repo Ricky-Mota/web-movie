@@ -9,6 +9,10 @@
   // ---------------------------------------------------------------- Monde : la vraie Gombe (Kinshasa)
   // Carte issue d'OpenStreetMap (ODbL) via Overture Maps, préparée par tools/prep_kinshasa.py.
   const MAP = window.ZBOSS_MAP;
+  // vrais commerces et lieux de Kinshasa (emplacement et activité réels, noms inventés : tools/prep_lieux.py)
+  // chaque fiche est accrochée à son bâtiment ; le tableau survit aux filtres qui retirent des bâtiments
+  const LIEUX = (window.ZBOSS_LIEUX && window.ZBOSS_LIEUX.list) || [];
+  LIEUX.forEach(l => { const b = MAP.buildings[l[0]]; if (b && b[0] >= 0) b.lieu = l; });
   const W = MAP.w, H = MAP.h;   // taille du monde en px de simulation (1 px = 0,1 m)
   const CAR_R = 15;
 
@@ -357,7 +361,7 @@
   const HOURS = { alim: [7, 21], magasin: [9, 19], partenaire: [8, 17], etat: [8, 16], bureau: [7, 18], club: [20, 4], marche: [6, 18], eglise: [6, 21], concert: [19, 1], piscine: [9, 19] };
   // exceptions réalistes : l'hôpital et la police ne ferment jamais
   const HOURS_ID = { hopital: [0, 24], police: [0, 24] };
-  const hoursOf = o => HOURS_ID[o.id] || HOURS[o.type];
+  const hoursOf = o => o.hours || HOURS_ID[o.id] || HOURS[o.type];
   function isOpen(o, h) { const H = hoursOf(o); if (!H || h === undefined) return true; return H[0] < H[1] ? h >= H[0] && h < H[1] : h >= H[0] || h < H[1]; }
   // déplacement à pied : murs du showroom (porte côté rue), bâtiments et eau
   function walkBlocked(x, y) {
@@ -2528,19 +2532,20 @@
           (o.owner && !M.some(m => m.owner) ? "<p>👤 " + esc(o.owner.nom) + " est dehors en ce moment.</p>" : "") +
           "<h4>Dans la maison</h4><p>Salon avec télévision, canapé et table basse · salle à manger · cuisine avec réchaud à gaz, frigo et bidons d'eau · chambre des parents · chambre des enfants" + (o.rich ? " · climatiseur" : "") + ".</p>";
       }
-      w.querySelector(".in-body").innerHTML = '<div class="in-scene">' + o.icone + "</div><h3>" + o.icone + " " + esc(o.nom) + "</h3>" + body +
+      w.querySelector(".in-body").innerHTML = '<div class="in-scene">' + o.icone + "</div><h3>" + o.icone + " " + esc(o.nom) + "</h3>" + (o.act ? '<p class="in-h">' + o.act + " · vrai lieu de Kinshasa, nom inventé</p>" : "") + body +
         (G.pionnier ? "" : '<p class="in-pio">🏅 Entrer vraiment dans la pièce en 3D est réservé aux 100 premiers inscrits (les pionniers).</p>');
       w.hidden = false; return;
     }
+    lieuCrowd(o);
     const L = lifeOf(o), T = lifeT(o), w = document.getElementById("interior"); if (!w) return;
     const staff = o.resto ? "la serveuse et la cuisinière" : o.id === "hopital" ? "les infirmières et un médecin" : o.id === "police" ? "l'agent de permanence" : STAFF_T[o.type] || "le personnel";
     const me = G.foot && G.foot.inside === o, A = G.auto;
     const who = L.inside.slice(0, 8).map(x => { const I = ident({ id: x.id, look: x.look, idn: x.idn, x: o.x, y: o.y }); return "<li>" + I.nom + " " + x.doing + "</li>"; }).join("");
     const H = hoursOf(o);
-    w.querySelector(".in-body").innerHTML = '<div class="in-scene">' + (o.resto ? "🍲" : SCENE_T[o.type] || o.icone) + "</div><h3>" + o.icone + " " + o.nom + "</h3>" +
+    w.querySelector(".in-body").innerHTML = '<div class="in-scene">' + (o.lieu ? o.icone : o.resto ? "🍲" : SCENE_T[o.type] || o.icone) + "</div><h3>" + o.icone + " " + o.nom + "</h3>" + (o.act ? '<p class="in-h">' + o.act + " · vrai lieu de Kinshasa, nom inventé</p>" : "") + 
       '<p class="in-h">' + (L.open ? "🟢 Ouvert" : "🔴 Fermé") + (H ? " · " + (H[1] - H[0] >= 24 ? "jour et nuit" : H[0] + " h – " + H[1] + " h") : "") + "</p>" +
       (me ? '<p class="in-me">👤 Ton personnage est à l\'intérieur : ' + (A && A.doing ? A.doing : "il est servi") + ".</p>" : "") +
-      "<p>Sur place, " + staff + " accueille" + (/^(les|le DJ)/.test(staff) ? "nt" : "") + " et sert les clients.</p>" +
+      "<p>Sur place, " + staff + (/^(les|le DJ)|\bet\b/.test(staff) ? " accueillent et servent" : " accueille et sert") + " les clients.</p>" +
       (who ? "<h4>À l'intérieur en ce moment</h4><ul>" + who + "</ul>" : "<p>Personne d'autre à l'intérieur pour l'instant.</p>") +
       (G.pionnier ? "" : '<p class="in-pio">🏅 Entrer vraiment dans la pièce en 3D est réservé aux 100 premiers inscrits (les pionniers).</p>') +
       (o.type === "club" && L.queue.length ? "<p>🧍 " + L.queue.length + " personne" + (L.queue.length > 1 ? "s font" : " fait") + " la queue dehors.</p>" : "");
@@ -2568,6 +2573,25 @@
     else { o.nom = (kind === "appart" ? "Appartement de la famille " : "Maison de la famille ") + fam; o.icone = kind === "appart" ? "🏬" : "🏠"; o.type = "maison"; }
     VBLD.set(key, o); return o;
   }
+  // un vrai commerce de Kinshasa (nom inventé) : sa porte est au milieu de la façade qui donne sur la rue
+  const LIEU_T = { resto: { type: "alim", resto: true }, magasin: { type: "magasin" }, phones: { type: "magasin", room: "phones" }, alim: { type: "alim" }, club: { type: "club" },
+    eglise: { type: "eglise" }, hopital: { type: "etat", room: "hopital" }, office: { type: "etat", room: "office" } };
+  function lieuPlace(l, seed) {
+    const key = "l" + l[0]; let o = VBLD.get(key); if (o) return o;
+    const [, kind, icone, nom, act, fx, fy, an, fl] = l, H = (window.ZBOSS_LIEUX.hours || {})[kind];
+    const nx = -Math.cos(an), ny = -Math.sin(an);   // n pointe de la rue vers le bâtiment, comme pour PLACES
+    const base = { x: fx, y: fy, w: Math.max(60, fl), d: 0, nx, ny, ux: -ny, uy: nx, a: Math.atan2(nx, -ny), door: { x: fx - nx * 30, y: fy - ny * 30 }, lieu: true, act, hours: H, R: fl / 2 };
+    if (kind === "openspace") { o = virtPlace(key, fx, fy, base.door, "openspace", seed); Object.assign(o, { nom, icone, act, lieu: true }); return o; }
+    o = Object.assign({ id: "lieu-" + l[0], nom, icone, statut: act + " (emplacement réel, nom inventé)." }, base, LIEU_T[kind] || { type: "magasin" });
+    VBLD.set(key, o); return o;
+  }
+  // clients d'un vrai commerce : quelques habitués quand c'est ouvert, renouvelés au fil du temps
+  function lieuCrowd(o) {
+    if (!o || !o.lieu || o.virt) return; const L = lifeOf(o), T = lifeT(o);
+    if (!isOpen(o, G.hour)) { L.inside.length = 0; return; }
+    L.inside = L.inside.filter(x => x.until > G.t);
+    for (let k = L.inside.length < 2 ? 1 + ((rand() * 4) | 0) : 0; k > 0; k--) L.inside.push({ id: ++pedSeq, look: (rand() * 7) | 0, doing: T[4][(rand() * T[4].length) | 0], until: G.t + T[0] + rand() * (T[1] - T[0]) });
+  }
   // la maison d'un habitant (sa « home » sur la carte) : il y vit avec sa famille
   function homeOf(q) {
     const I = ident(q); if (!I.home || q.tourist) return null; const f = I.home, k = FILL.indexOf(f);
@@ -2584,9 +2608,10 @@
     for (const [k, x0, y0, x1, y1] of OSM_BB) {
       const dx = Math.max(0, x0 - x, x - x1), dy = Math.max(0, y0 - y, y - y1), d = Math.hypot(dx, dy); if (d >= bd) continue;
       const b = MAP.buildings[k], tall = b[0] > 200, s = hash2(k, 77), u = (s % 100) / 100;
-      bd = d; best = { k: "b" + k, bb: [x0, y0, x1, y1], kind: tall ? (u < .7 ? "openspace" : "appart") : (u < .3 ? "openspace" : "maison"), seed: s };
+      bd = d; best = { k: "b" + k, bb: [x0, y0, x1, y1], kind: tall ? (u < .7 ? "openspace" : "appart") : (u < .3 ? "openspace" : "maison"), seed: s, lieu: b.lieu };
     }
     if (!best) return null;
+    if (best.lieu) return lieuPlace(best.lieu, best.seed);
     const cx = best.f ? best.f.x : (best.bb[0] + best.bb[2]) / 2, cy = best.f ? best.f.y : (best.bb[1] + best.bb[3]) / 2;
     return virtPlace(best.k, cx, cy, { x, y }, best.kind, best.seed);
   }
@@ -2672,7 +2697,7 @@
   // On entre vraiment dans la pièce : meubles, personnel qui accueille et sert, clients qui font leurs courses, mangent, dansent, prient…
   // La pièce est construite hors de la carte (ROOM_O) ; la simulation tourne ici, game3d.js la dessine.
   const ROOM_O = { x: -40000, y: -40000 }, UPA = -Math.PI / 2;
-  const roomKind = o => o.virt ? o.virt : o.resto ? "resto" : o.id === "phones" ? "phones" : o.id === "hopital" ? "hopital" : o.id === "police" ? "police" : o.id === "justice" || o.id === "assemblee" ? "salle" : o.type === "bureau" || o.type === "etat" ? "office" : o.type;
+  const roomKind = o => o.room ? o.room : o.virt ? o.virt : o.resto ? "resto" : o.id === "phones" ? "phones" : o.id === "hopital" ? "hopital" : o.id === "police" ? "police" : o.id === "justice" || o.id === "assemblee" ? "salle" : o.type === "bureau" || o.type === "etat" ? "office" : o.type;
   function roomLayout(o) {
     const kind = roomKind(o), it = [], seats = [], spots = { browse: [], pay: [], dance: [], guichet: [], staff: [] };
     let W = 170, D = 130, H = 32;
@@ -2957,6 +2982,7 @@
     R.people.push(q); return q;
   }
   function openRoom(o, watch, quiet) {
+    lieuCrowd(o);
     if (!o || (!o.virt && (!lifeT(o) || o.id === "maison"))) return false;
     if (o.virt) { const h = Math.floor(G.hour); if (o.virt === "openspace") o.officeNow = officeNow(o, h); else o.nowM = houseNow(o, h); }
     const R = roomLayout(o); R.h0 = Math.floor(G.hour); roomGrid(R); R.people = []; R.watch = !!watch; R.t = 0; R.ox = ROOM_O.x; R.oy = ROOM_O.y; R.plates = []; if (G.room) closeRoom(); G.room = R;
