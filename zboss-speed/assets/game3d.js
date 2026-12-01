@@ -1136,14 +1136,27 @@
   const SKIN_BUMP = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"); const d = x.createImageData(128, 128);
     for (let k = 0; k < d.data.length; k += 4) { const n = (Math.random() - .5) * 16; d.data[k] = 128 + n; d.data[k + 1] = 128 + (Math.random() - .5) * 16; d.data[k + 2] = 255; d.data[k + 3] = 255; }
     x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 24); return t; })();
+  // cheveux crépus courts : petites boucles serrées en relief (texture procédurale répétée)
+  const HAIR_COIL = (() => { const N = 128, c = document.createElement("canvas"); c.width = c.height = N; const x = c.getContext("2d"); const h = new Float32Array(N * N);
+    for (let k = 0; k < 700; k++) { const cx = Math.random() * N, cy = Math.random() * N, r = 1.5 + Math.random() * 2.2;
+      for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const d = Math.hypot(i, j) / r; if (d < 1) { const X = (Math.floor(cx) + i + N) % N, Y = (Math.floor(cy) + j + N) % N; h[Y * N + X] = Math.max(h[Y * N + X], Math.sqrt(1 - d * d)); } } }
+    const d = x.createImageData(N, N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4, gx = h[j * N + (i + 1) % N] - h[j * N + (i + N - 1) % N], gy = h[((j + 1) % N) * N + i] - h[((j + N - 1) % N) * N + i];
+      d.data[k] = 128 - gx * 90; d.data[k + 1] = 128 + gy * 90; d.data[k + 2] = 255; d.data[k + 3] = 255; }
+    x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(36, 36); return t; })();
   function humPBR(m) {
     const name = (m.name || "").replace(/\..*$/, "");
     if (!m.isMeshStandardMaterial || name === "eye") { if (m.isMeshStandardMaterial) { m.roughness = .08; m.envMapIntensity = 1.2; } return m; }
     const P = new THREE.MeshPhysicalMaterial({ name: m.name, map: m.map, color: m.color, skinning: true, roughness: m.roughness, metalness: 0, transparent: m.transparent, alphaTest: m.alphaTest, side: m.side });
-    if (name === "skin") { P.roughness = .5; P.clearcoat = .12; P.clearcoatRoughness = .45; P.normalMap = SKIN_BUMP; P.normalScale.set(.12, .12); P.envMapIntensity = .55; P.sheen = new THREE.Color(.18, .1, .08); }
+    if (name === "skin" || name === "face") {
+      // v92 : cartes du glb (pores, rides, sourcils / zone T et lèvres brillantes) ; sinon relief procédural
+      if (m.normalMap) { P.normalMap = m.normalMap; P.normalScale.copy(m.normalScale); P.roughnessMap = m.roughnessMap; P.roughness = 1; }
+      else { P.roughness = .5; P.normalMap = SKIN_BUMP; P.normalScale.set(.12, .12); }
+      P.clearcoat = .06; P.clearcoatRoughness = .5; P.envMapIntensity = .5; P.sheen = new THREE.Color(.16, .1, .08);
+    }
     else if (name === "shirt" || name === "pants" || name === "wax") { P.roughness = name === "pants" ? .78 : .85; P.normalMap = WEAVE; P.normalScale.set(.35, .35); P.sheen = new THREE.Color(.12, .12, .12); P.envMapIntensity = .35; }
     else if (name === "shoes") { P.roughness = .32; P.clearcoat = .5; P.clearcoatRoughness = .25; P.envMapIntensity = .9; }
-    else if (/^hair/.test(name)) { P.roughness = .42; P.sheen = new THREE.Color(.25, .22, .2); P.envMapIntensity = .6; }
+    else if (/^hair/.test(name)) { P.roughness = .55; P.sheen = new THREE.Color(.25, .22, .2); P.envMapIntensity = .5; P.normalMap = HAIR_COIL; P.normalScale.set(.9, .9); }
     return P;
   }
   // accessoires du personnage du joueur : montre, sac à dos, smartphone à la main quand il s'arrête

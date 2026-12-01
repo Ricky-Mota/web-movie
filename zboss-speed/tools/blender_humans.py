@@ -305,20 +305,30 @@ def wax_image():
     return im
 
 def eye_image():
-    S = 64
+    """iris détaillé (fibres, anneau limbique, pupille), sclère légèrement veinée, 256 px"""
+    S = 256
     y, x = (np.mgrid[0:S, 0:S] + .5) / S - .5
     r = np.hypot(x, y) * 2
-    col = np.zeros((S, S, 3))
-    col[:] = [.9, .87, .83]                         # sclère légèrement teintée
-    iris = r < .55
     ang = np.arctan2(y, x)
-    ir = np.array([.23, .13, .07]) * (0.75 + .25 * np.cos(ang * 23)[..., None] * (r[..., None] > .2))
+    rng = np.random.default_rng(11)
+    col = np.zeros((S, S, 3))
+    col[:] = [.88, .84, .79]                        # sclère chaude
+    vein = np.clip(np.sin(ang * 37 + r * 9) * np.sin(ang * 13 - r * 5), 0, 1) ** 6 * smooth(.6, 1.0, r)
+    col = col * (1 - vein[..., None] * .25) + np.array([.6, .25, .2]) * vein[..., None] * .25
+    col *= (1 - .25 * smooth(.7, 1.0, r))[..., None]  # bord plus sombre (ombre des paupières)
+    iris = r < .56
+    fib = .5 + .5 * np.sin(ang * 61 + np.sin(ang * 7) * 2) * np.sin(ang * 29 + r * 14)
+    fib = fib * .6 + .4 * rng.random((S, S))
+    t = smooth(.2, .55, r)
+    ir = np.array([.30, .17, .08])[None, None] * (1 - t[..., None] * .45) * (.62 + .5 * fib[..., None])
+    ir = ir + np.array([.10, .06, .02]) * smooth(.34, .22, np.abs(r - .32))[..., None] * .8  # collerette dorée
     col[iris] = ir[iris]
-    col[r < .5] *= 1.0
-    col[(r > .5) & (r < .56)] = [.06, .04, .03]
-    col[r < .22] = [.01, .01, .01]
-    hl = np.hypot(x + .12, y - .12) < .06          # reflet
-    col[hl] = [.95, .95, .95]
+    limb = smooth(.44, .56, r) * (r < .6)
+    col *= (1 - limb[..., None] * .85)
+    col[r < .2] = [.008, .006, .005]
+    col[(r >= .2) & (r < .23)] *= .4
+    hl = smooth(.07, .035, np.hypot(x + .11, y - .12))     # reflet humide
+    col = col * (1 - hl[..., None]) + np.array([.98, .98, .97]) * hl[..., None]
     im = bpy.data.images.new("eye", S, S)
     px = np.ones((S, S, 4)); px[..., :3] = np.clip(col, 0, 1) ** 2.2
     im.pixels.foreach_set(px[::-1].ravel().astype(np.float32))
@@ -326,7 +336,33 @@ def eye_image():
     return im
 
 # ---------------------------------------------------------------- texture de peau
-def bake_maps(ob):
+# v92 : le visage a sa propre texture (1024 px rien que pour lui, ~3x plus de détail que la texture du corps),
+# avec carte de relief (pores, rides fines, lèvres, sourcils) et carte de brillance (zone T, lèvres humides).
+FACEBOX = (.66, .13, 1.0, .69)   # rectangle UV du visage dans la texture MakeHuman (u0, v0, u1, v1)
+FT = 1024
+
+def face_split(ob, face_mat):
+    """passe les faces du visage sur le matériau « face » et recale leurs UV dans FACEBOX"""
+    me = ob.data
+    uv = me.uv_layers[0].data
+    hw = WM[orig_index(ob), BI["head"]]
+    me.materials.append(face_mat)
+    u0, v0, u1, v1 = FACEBOX
+    n = 0
+    for p in me.polygons:
+        if not all(hw[v] > .9 for v in p.vertices):
+            continue
+        ls = list(p.loop_indices)
+        if not all(u0 <= uv[li].uv[0] <= u1 and v0 <= uv[li].uv[1] <= v1 for li in ls):
+            continue
+        p.material_index = len(me.materials) - 1
+        for li in ls:
+            a, b = uv[li].uv
+            uv[li].uv = ((a - u0) / (u1 - u0), (b - v0) / (v1 - v0))
+        n += 1
+    return n
+
+def bake_maps(ob, W, H):
     """position et normale (espace objet) + occlusion ambiante, cuites dans l'espace UV"""
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
@@ -345,16 +381,16 @@ def bake_maps(ob):
     nt.links.new(mp.outputs[0], em.inputs["Color"])
     nt.links.new(em.outputs[0], o.inputs["Surface"])
     img = nt.nodes.new("ShaderNodeTexImage")
-    old = list(me.materials)
     me.materials.clear(); me.materials.append(mat)
+    for p in me.polygons: p.material_index = 0
     for o_ in bpy.context.view_layer.objects: o_.select_set(False)
     ob.select_set(True); bpy.context.view_layer.objects.active = ob
 
     def run(kind, samples=1):
-        im = bpy.data.images.new("bk_" + kind, TEX, TEX, float_buffer=True)
+        im = bpy.data.images.new("bk_" + kind, W, H, float_buffer=True)
         img.image = im; nt.nodes.active = img
         sc.cycles.samples = samples
-        sc.render.bake.margin = 6
+        sc.render.bake.margin = 8
         if kind == "pos":
             bpy.ops.object.bake(type="EMIT")
         elif kind == "nor":
@@ -362,77 +398,235 @@ def bake_maps(ob):
             bpy.ops.object.bake(type="NORMAL")
         else:
             bpy.ops.object.bake(type="AO")
-        a = np.zeros(TEX * TEX * 4, dtype=np.float32)
+        a = np.zeros(W * H * 4, dtype=np.float32)
         im.pixels.foreach_get(a)
-        return a.reshape(TEX, TEX, 4)[::-1]
+        bpy.data.images.remove(im)
+        return a.reshape(H, W, 4)[::-1]
     out["pos"] = run("pos")
     out["nor"] = run("nor")
-    out["ao"] = run("ao", 48)
-    me.materials.clear()
-    for m in old: me.materials.append(m)
+    out["ao"] = run("ao", 64)
     sc.cycles.samples = 64
     return out
 
-def skin_image(maps, J):
+_LAT = np.random.default_rng(5).random((64, 64, 64)).astype(np.float32)
+
+def vnoise(p, freq, off=0.0):
+    """bruit de valeur 3D (lissé) évalué sur les positions objet -> identique de part et d'autre d'une couture UV"""
+    q = p * freq + off
+    i = np.floor(q).astype(np.int64); f = q - i
+    f = f * f * (3 - 2 * f)
+    def at(dx, dy, dz):
+        return _LAT[(i[..., 0] + dx) & 63, (i[..., 1] + dy) & 63, (i[..., 2] + dz) & 63]
+    fx, fy, fz = f[..., 0], f[..., 1], f[..., 2]
+    x00 = at(0, 0, 0) * (1 - fx) + at(1, 0, 0) * fx
+    x10 = at(0, 1, 0) * (1 - fx) + at(1, 1, 0) * fx
+    x01 = at(0, 0, 1) * (1 - fx) + at(1, 0, 1) * fx
+    x11 = at(0, 1, 1) * (1 - fx) + at(1, 1, 1) * fx
+    y0 = x00 * (1 - fy) + x10 * fy
+    y1 = x01 * (1 - fy) + x11 * fy
+    return (y0 * (1 - fz) + y1 * fz) * 2 - 1
+
+def skin_maps(maps, J, crop=None):
+    """renvoie (couleur linéaire, normale tangente 0..1, rugosité) pour la texture du corps ou celle du visage"""
     from PIL import Image
     pos = (maps["pos"][..., :3] - [.5, .5, .05]) / .25
     nor = maps["nor"][..., :3] * 2 - 1
     ao = maps["ao"][..., 0]
     cov = maps["pos"][..., 3] > .5
-    S = TEX
-    base = np.array(srgb("#9a6646")[:3])  # un peu plus clair : traits du visage lisibles en jeu
-    col = np.ones((S, S, 3)) * base
-    # variations basse et haute fréquence (grain de peau)
-    rng = np.random.default_rng(3)
-    def noise(sz, amp):
-        n = rng.standard_normal((sz, sz))
-        im = Image.fromarray(((n - n.min()) / (n.max() - n.min()) * 255).astype(np.uint8)).resize((S, S), Image.BICUBIC)
-        return (np.asarray(im) / 255. - .5) * 2 * amp
-    col *= (1 + noise(24, .07) + noise(160, .035) + noise(S // 2, .03))[..., None]
+    H, W = cov.shape
+    # taille d'un pixel en mètres -> on n'ajoute que les détails que la texture peut afficher
+    gxs = np.linalg.norm(np.diff(pos, axis=1), axis=-1)
+    gys = np.linalg.norm(np.diff(pos, axis=0), axis=-1)
+    pxx = float(np.median(gxs[cov[:, 1:] & cov[:, :-1] & (gxs < .02)]))
+    pxy = float(np.median(gys[cov[1:] & cov[:-1] & (gys < .02)]))
+    pxs = max(pxx, pxy)
+    def oc(wave):   # poids d'une octave de longueur d'onde « wave » (m)
+        return float(np.clip((wave / pxs - 2.5) / 2.5, 0, 1))
 
     def mask(name):
-        im = Image.open(os.path.join(DATA, "textures", "mpfb_%s.jpg" % name)).convert("L").resize((S, S), Image.BILINEAR)
-        return (np.asarray(im) / 255.)[..., None]
-    lips = mask("lips")
-    col = col * (1 - lips * .75) + np.array(srgb("#5c3834")[:3]) * lips * .75
-    lid = mask("eyelids")
-    col *= 1 - lid * .25
+        im = Image.open(os.path.join(DATA, "textures", "mpfb_%s.jpg" % name)).convert("L")
+        if crop:
+            u0, v0, u1, v1 = crop
+            s = im.size[0]
+            im = im.crop((int(u0 * s), int((1 - v1) * s), int(u1 * s), int((1 - v0) * s)))
+        im = im.resize((W, H), Image.BILINEAR)
+        return np.asarray(im) / 255.
+    lipsM = mask("lips")
+    lidM = mask("eyelids")
     nails = np.clip(mask("fingernails") + mask("toenails"), 0, 1)
-    col = col * (1 - nails * .8) + np.array(srgb("#b88d7a")[:3]) * nails * .8
-    # paumes et plantes plus claires
-    hl, hr = J["hand_l"][0], J["hand_r"][0]
-    dh = np.minimum(np.linalg.norm(pos - hl, axis=-1), np.linalg.norm(pos - hr, axis=-1))
+
+    E = (EYEC["l"] + EYEC["r"]) / 2
+    rel = pos - E
+    front = smooth(-.1, -.5, nor[..., 1])
+    lm = (lipsM > .5) & cov
+    M = pos[lm].mean(0) if lm.any() else E + np.array([0, -.01, -.075])
+    def gauss(cx, cz, sx, sz, p=pos):
+        return np.exp(-(((p[..., 0] - cx) / sx) ** 2 + ((p[..., 2] - cz) / sz) ** 2))
+    def both(cx, cz, sx, sz):
+        return gauss(E[0] + cx, cz, sx, sz) + gauss(E[0] - cx, cz, sx, sz)
+    eyeL, eyeR = EYEC["l"], EYEC["r"]
+    hx = abs(eyeL[0] - eyeR[0]) / 2
+
+    # ---- couleur
+    base = np.array(srgb("#8f6650")[:3])
+    col = np.ones((H, W, 3)) * base
+    mott = vnoise(pos, 22) * .07 + vnoise(pos, 70, 3.1) * .05 * oc(.014) + vnoise(pos, 260, 7.7) * .035 * oc(.004)
+    col *= (1 + mott)[..., None]
+    # taches de mélanine fines (visage)
+    spots = np.clip(vnoise(pos, 420, 1.3) - .55, 0, 1) * 2.2 * oc(.0024)
+    col *= (1 - .18 * spots)[..., None]
+    # cernes, contour des lèvres plus sombre, haut du front, mâchoire
+    peri = sum(gauss(e[0], e[2] - .009, .026, .016) for e in (eyeL, eyeR))
+    col *= (1 - .2 * peri * front)[..., None]
+    oral = gauss(M[0], M[2], .03, .024) * (1 - lipsM)
+    col *= (1 - .1 * oral * front)[..., None]
+    col *= (1 - .1 * smooth(.04, .085, rel[..., 2]) * smooth(.02, .2, front))[..., None]
+    # rougeur légère : joues, nez, oreilles
+    red = both(hx + .012, E[2] - .03, .02, .018) * .6 + gauss(E[0], E[2] - .035, .009, .02) * .5
+    col = col * (1 - red[..., None] * .35) + col * np.array([1.1, .9, .84]) * red[..., None] * .35
+    # pommettes, arête du nez, front : un peu plus clairs (lumière captée)
+    hi = both(hx + .006, E[2] - .02, .016, .012) * .7 + gauss(E[0], E[2] - .02, .005, .03) + gauss(E[0], E[2] + .045, .03, .02) * .6
+    hi *= front
+    col *= (1 + .07 * hi)[..., None]
+    # lèvres : lèvre supérieure plus foncée, inférieure plus claire et rosée, commissure marquée
+    up = smooth(M[2] - .002, M[2] + .002, pos[..., 2])
+    lipc = np.array(srgb("#55302a")[:3]) * up[..., None] + np.array(srgb("#8e5852")[:3]) * (1 - up[..., None])
+    lipc = lipc * (1 + .12 * vnoise(pos, 900, 2.2) * oc(.0011))[..., None]
+    lm2 = smooth(.06, .45, lipsM)[..., None]
+    col = col * (1 - lm2 * .9) + lipc * lm2 * .9
+    line = smooth(.0016, .0003, np.abs(pos[..., 2] - M[2] + .0004)) * smooth(.2, .6, lipsM)
+    col *= (1 - .55 * line)[..., None]
+    col *= (1 - .22 * smooth(.0, .08, lipsM) * smooth(.3, .1, lipsM))[..., None]   # liseré autour des lèvres
+    # paupières : un peu plus sombres, ligne des cils noire au bord de l'oeil (plus marquée en haut)
+    col *= (1 - lidM * .22)[..., None]
+    lash = np.zeros((H, W))
+    for s in ("l", "r"):
+        c, R = EYEC[s], EYER[s]
+        dd = np.linalg.norm(pos - c, axis=-1) - R
+        upper = smooth(c[2] - .003, c[2] + .002, pos[..., 2])
+        lash = np.maximum(lash, smooth(.0032, .0006, dd) * (.45 + .55 * upper) * smooth(.022, .014, np.abs(pos[..., 0] - c[0])))
+    col = col * (1 - lash[..., None] * .92) + np.array([.008, .006, .005]) * lash[..., None] * .92
+    # sourcils : poils dessinés un par un (orientés vers le haut côté nez, vers l'extérieur au bout)
+    brow = np.zeros((H, W))
+    for side in ("l", "r"):
+        c = EYEC[side]
+        sg = 1 if side == "l" else -1
+        dx = (pos[..., 0] - c[0]) * sg
+        u = dx / .032
+        zc = c[2] + .02 + .006 * (1 - u * u) - .004 * np.clip(u, 0, 1)
+        thick = .0058 * (1 - np.clip(u, -1, 1) * .35)
+        band = smooth(thick, thick * .35, np.abs(pos[..., 2] - zc)) * smooth(.9, .62, np.abs(u - .2))
+        band *= (pos[..., 1] < c[1] + .02) & (nor[..., 1] < -.2)
+        a = np.radians(75 - 55 * smooth(-.8, .8, u))
+        pr = dx * np.sin(a) - (pos[..., 2] - zc) * np.cos(a)
+        hair = smooth(.25, .7, .5 + .5 * np.sin(pr * 2 * np.pi / .0011 + vnoise(pos, 600, side == "l") * 3))
+        dens = .55 + .45 * smooth(-.6, .3, u)
+        brow = np.maximum(brow, band * (hair * .7 + .3) * dens)
+    col = col * (1 - brow[..., None] * .92) + np.array([.008, .006, .005]) * brow[..., None] * .92
+    # ongles, paumes et plantes plus claires
+    col = col * (1 - nails[..., None] * .8) + np.array(srgb("#b88d7a")[:3]) * nails[..., None] * .8
+    hl_, hr_ = J["hand_l"][0], J["hand_r"][0]
+    dh = np.minimum(np.linalg.norm(pos - hl_, axis=-1), np.linalg.norm(pos - hr_, axis=-1))
     palm = smooth(.16, .09, dh) * smooth(-.1, -.55, nor[..., 2])
     sole = smooth(.035, .01, pos[..., 2]) * smooth(-.3, -.8, nor[..., 2])
     light = np.array(srgb("#b98a6e")[:3])
     for m in (palm, sole):
         col = col * (1 - m[..., None] * .75) + light * m[..., None] * .75
-    # sourcils : arc au-dessus de chaque oeil, sur la face avant
-    for side in ("l", "r"):
-        e = np.array([sorted({v for f in GROUPS["helper-%s-eye" % side] for v in f[0]})]).ravel()
-        c = EYEC[side]
-        dx = (pos[..., 0] - c[0]) * (1 if side == "l" else -1)      # >0 vers l'extérieur
-        u = dx / .032
-        zc = c[2] + .019 + .006 * (1 - u * u) - .004 * np.clip(u, 0, 1)
-        thick = .0034 * (1 - np.clip(u, -1, 1) * .35)  # sourcils fins
-        dz = np.abs(pos[..., 2] - zc)
-        front = (nor[..., 1] < -.2) & (pos[..., 1] < c[1] + .02)
-        b = smooth(thick, thick * .45, dz) * front * smooth(.85, .6, np.abs(u - .25))  # séparés au-dessus du nez
-        hair = .65 + .35 * np.sin(pos[..., 0] * 2400 + pos[..., 2] * 900) ** 2
-        b = (b * hair)[..., None]
-        col = col * (1 - b * .7) + np.array([.012, .008, .006]) * b * .7
-    # occlusion ambiante cuite
-    col *= (np.clip(ao, 0, 1) ** .7)[..., None] * .85 + .15
+    # occlusion ambiante cuite (plus douce qu'avant : le moteur ajoute ses propres ombres)
+    col *= (np.clip(ao, 0, 1) ** .8)[..., None] * .78 + .22
     col = np.clip(col, 0, 1)
-    out = np.where(cov[..., None], col, base)
-    s = np.where(out <= .0031308, out * 12.92, 1.055 * np.power(out, 1 / 2.4) - .055)
-    im = bpy.data.images.new("skin", S, S)
-    px = np.ones((S, S, 4), dtype=np.float32)
-    px[..., :3] = out
+
+    # ---- relief (hauteur en mètres) -> normale en espace tangent
+    hgt = np.zeros((H, W))
+    pores = -np.clip(vnoise(pos, 1400, 9.1) - .3, 0, 1) * .00012 * oc(.0007)
+    grain = vnoise(pos, 520, 4.4) * .00004 * oc(.0019)
+    face_w = gauss(E[0], E[2] - .02, .06, .08) * front
+    hgt += pores * (.5 + face_w) + grain
+    hgt += np.sin(pos[..., 2] * 2 * np.pi / .0065) * .00004 * smooth(.035, .055, rel[..., 2]) * smooth(.085, .06, rel[..., 2]) * front * oc(.0065)   # rides du front
+    hgt += np.sin(pos[..., 0] * 2 * np.pi / .0016) * .00005 * lm2[..., 0] * oc(.0016)    # stries des lèvres
+    hgt += brow * .00012 * oc(.0011)
+    hgt += -lash * .0001
+    gy, gx = np.gradient(hgt)
+    nx, ny = -gx / pxx, gy / pxy         # rangée 0 = haut de l'image (v = 1)
+    nz = np.ones_like(nx)
+    ln = np.sqrt(nx * nx + ny * ny + nz * nz)
+    nrm = np.stack([nx / ln, ny / ln, nz / ln], -1) * .5 + .5
+    nrm[~cov] = [.5, .5, 1]
+
+    # ---- rugosité (G) : zone T et lèvres plus brillantes, corps mat
+    rough = .6 - .12 * hi - .1 * gauss(E[0], E[2] - .03, .008, .02) * front - .26 * lm2[..., 0] - .25 * lash - .1 * smooth(.04, .08, rel[..., 2]) * front * 0
+    rough = np.clip(rough + .04 * vnoise(pos, 90, 6.6), .36, .78)
+    rough[~cov] = .6
+    out = np.where(cov[..., None], col, base * .8)
+    return out, nrm, rough
+
+def to_image(name, arr, color=True, fmt="JPEG"):
+    H, W = arr.shape[:2]
+    im = bpy.data.images.new(name, W, H)
+    px = np.ones((H, W, 4), dtype=np.float32)
+    px[..., :3] = arr if arr.ndim == 3 else arr[..., None]
+    if not color:
+        im.colorspace_settings.name = "Non-Color"
     im.pixels.foreach_set(px[::-1].ravel())
-    im.file_format = "JPEG"
-    Image.fromarray((np.clip(s, 0, 1) * 255).astype(np.uint8)).save(os.path.splitext(OUT)[0] + "_skin.jpg", quality=88)
+    im.file_format = fmt
     return im
+
+def skin_material(m, col, nrm, rgh):
+    """branche couleur + normale + rugosité (canal G) sur le Principled BSDF (exporté tel quel en glTF)"""
+    nt = m.node_tree; bs = nt.nodes["Principled BSDF"]
+    tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = col; tx.name = "basecol"
+    nt.links.new(tx.outputs["Color"], bs.inputs["Base Color"])
+    tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = nrm
+    nm = nt.nodes.new("ShaderNodeNormalMap"); nm.inputs["Strength"].default_value = 1.0
+    nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
+    nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    tr = nt.nodes.new("ShaderNodeTexImage"); tr.image = rgh
+    sp = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(tr.outputs["Color"], sp.inputs["Color"])
+    nt.links.new(sp.outputs["Green"], bs.inputs["Roughness"])
+    nt.links.new(sp.outputs["Blue"], bs.inputs["Metallic"])
+
+def make_skin_images(B, J, mats):
+    """cuit puis peint les deux jeux de textures (corps 1024, visage 1024) sur un corps complet"""
+    out = {}
+    hidden = list(bpy.context.view_layer.objects)
+    for o in hidden: o.hide_render = True
+    for key, crop, W, H in (("skin", None, TEX, TEX), ("face", FACEBOX, FT, FT)):
+        full = make_mesh("bake_" + key, B, GROUPS["body"], mats["skin"])
+        if crop:
+            face_split(full, mats["face"])
+            # le reste du corps reste présent (occlusion identique des deux côtés de la couture) mais hors de l'image
+            uv = full.data.uv_layers[0].data
+            for p in full.data.polygons:
+                if p.material_index == 0:
+                    for li in p.loop_indices:
+                        uv[li].uv = (uv[li].uv[0] + 3, uv[li].uv[1])
+        maps = bake_maps(full, W, H)
+        bpy.data.objects.remove(full)
+        col, nrm, rgh = skin_maps(maps, J, crop)
+        rg = np.zeros((H, W, 3)); rg[..., 1] = rgh
+        out[key] = (to_image(key + "_col", col), to_image(key + "_nrm", nrm, False), to_image(key + "_rgh", rg, False))
+        if os.environ.get("ZB_SAVE"):
+            from PIL import Image
+            s = np.where(col <= .0031308, col * 12.92, 1.055 * np.power(col, 1 / 2.4) - .055)
+            base = os.path.splitext(OUT)[0]
+            Image.fromarray((np.clip(s, 0, 1) * 255).astype(np.uint8)).save(base + "_%s.jpg" % key, quality=90)
+            Image.fromarray((nrm * 255).astype(np.uint8)).save(base + "_%s_nrm.png" % key)
+    for o in hidden: o.hide_render = False
+    for key in ("skin", "face"):
+        skin_material(mats[key], *out[key])
+
+def toned(m, tone):
+    """copie du matériau de peau avec un facteur de teinte (exporté en baseColorFactor)"""
+    sm = m.copy()
+    nt = sm.node_tree
+    tx = nt.nodes["basecol"]
+    mix = nt.nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.blend_type = "MULTIPLY"
+    mix.inputs[0].default_value = 1
+    nt.links.new(tx.outputs["Color"], mix.inputs[6])
+    mix.inputs[7].default_value = (tone,) * 3 + (1,)
+    nt.links.new(mix.outputs[2], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    return sm
 
 # ---------------------------------------------------------------- vêtements
 def region(B, J, spec):
@@ -489,6 +683,7 @@ def faces_where(group, ok):
 
 # ---------------------------------------------------------------- un personnage
 EYEC = {}
+EYER = {}
 SZ = 1.0
 
 def build_variant(P, mats):
@@ -498,7 +693,9 @@ def build_variant(P, mats):
     B[:, 2] += -zmin + .012
     J = bone_frames(B)
     for s in ("l", "r"):
-        EYEC[s] = B[sorted({v for f in GROUPS["helper-%s-eye" % s] for v in f[0]})].mean(0)
+        ev = B[sorted({v for f in GROUPS["helper-%s-eye" % s] for v in f[0]})]
+        EYEC[s] = ev.mean(0)
+        EYER[s] = float(np.linalg.norm(ev - EYEC[s], axis=1).max())
     global SZ
     SZ = min(1.0, max(.45, (B[:, 2].max() - B[:, 2].min()) / 1.75))
     parts = []
@@ -535,6 +732,7 @@ def build_variant(P, mats):
     # corps (faces visibles seulement)
     body_faces = [f for f in GROUPS["body"] if not all(hide[v] for v in f[0])]
     body = make_mesh("body_" + P["id"], B, body_faces, mats["skin"])
+    face_split(body, mats["face"])
     # protéger le visage pendant la décimation
     hg = body.vertex_groups["head"]
     # yeux
@@ -752,7 +950,8 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     wax = wax_image()
     mats = {
-        "skin": material("skin", [1, 1, 1, 1], .62),
+        "skin": material("skin", [1, 1, 1, 1], 1.0),
+        "face": material("face", [1, 1, 1, 1], 1.0),
         "eye": material("eye", [1, 1, 1, 1], .15, eye_image()),
         "shirt": material("shirt", srgb("#e8e4dc"), .85),
         "pants": material("pants", srgb("#2b3346"), .85),
@@ -767,29 +966,16 @@ def main():
         B, J, body, eyes, objs = build_variant(P, mats)
         arm = build_armature("rig_" + P["id"], J)
         if skin_img is None:
-            # cuisson sur un corps complet (sans vêtements ni faces cachées)
-            hidden = list(bpy.context.view_layer.objects)
-            for o in hidden: o.hide_render = True
-            full = make_mesh("bakebody", B, GROUPS["body"], mats["skin"])
-            maps = bake_maps(full)
-            bpy.data.objects.remove(full)
-            for o in hidden: o.hide_render = False
-            skin_img = skin_image(maps, J)
-            m = mats["skin"]
-            tx = m.node_tree.nodes.new("ShaderNodeTexImage"); tx.image = skin_img
-            m.node_tree.links.new(tx.outputs["Color"], m.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
-        # teinte de peau par personnage : matériau dérivé (facteur de couleur)
+            make_skin_images(B, J, mats)
+            skin_img = True
+        # teinte de peau par personnage : matériaux dérivés (facteur de couleur)
         if P["tone"] != 1:
-            sm = mats["skin"].copy(); sm.name = "skin"
-            mix = sm.node_tree.nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.blend_type = "MULTIPLY"
-            # l'exportateur glTF traduit MULTIPLY(texture, couleur) en baseColorFactor
-            mix.inputs[0].default_value = 1
-            tx = [n for n in sm.node_tree.nodes if n.type == "TEX_IMAGE"][0]
-            sm.node_tree.links.new(tx.outputs["Color"], mix.inputs[6])
-            mix.inputs[7].default_value = (P["tone"],) * 3 + (1,)
-            sm.node_tree.links.new(mix.outputs[2], sm.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
-            body.data.materials[0] = sm
-        decimate(body, .3)
+            body.data.materials[0] = toned(mats["skin"], P["tone"])
+            body.data.materials[1] = toned(mats["face"], P["tone"])
+        # la tête (visage) garde toute sa géométrie ; le reste du corps est réduit (~30 % des triangles)
+        nf = sum(1 for p in body.data.polygons if p.material_index == 1)
+        nt = len(body.data.polygons)
+        decimate(body, (nf + .5 * (nt - nf)) / nt, "head")
         for e in eyes:
             m = e.modifiers.new("s", "SUBSURF"); m.levels = 1
             bpy.context.view_layer.objects.active = e; bpy.ops.object.modifier_apply(modifier="s")
