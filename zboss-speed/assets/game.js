@@ -2542,7 +2542,11 @@
     }
   }
   // la musique de l'ambiance : à fond dans la boîte ou au concert, douce à la piscine, étouffée quand on passe devant
-  function musicFor() {
+  // 01/12 : la musique composée par le jeu est coupée (jugée trop mauvaise). Seuls les vrais titres sous licence jouent.
+  // Pour la réécouter en test : ?compo=1 dans l'adresse, ou localStorage « 2life-compo » = « 1 ».
+  const COMPO = (() => { try { return /[?&]compo=1/.test(location.search) || localStorage.getItem("2life-compo") === "1"; } catch (e) { return false; } })();
+  function musicFor() { const m = musicFor0(); return m[0] && m[0] !== "playlist" && !COMPO ? [null] : m; }
+  function musicFor0() {
     if (!WALK || !G || G.over || G.paused) return [null];
     const R = G.room;
     if (R && (R.kind === "club" || R.kind === "concert")) return ["ndombolo", R.kind === "concert" ? .95 : .8, false];
@@ -3626,7 +3630,7 @@
   window.ZBOSS_CAMLABEL = camLabel;
   camLabel();
   if ($("radiobtn")) { const lab = () => { $("radiobtn").textContent = RADIO.on ? "🎵 Musique" : "🎵 Musique coupée"; $("radiobtn").setAttribute("aria-pressed", String(RADIO.on)); }; lab();
-    $("radiobtn").addEventListener("click", () => { Audio.init(); RADIO.on = !RADIO.on; try { localStorage.setItem("2life-radio", RADIO.on ? "1" : "0"); } catch (e) { } lab(); if (G) msg(RADIO.on ? "🎵 Musique congolaise : rumba le jour, ndombolo et soukous le soir." : "🎵 Musique coupée (les bars et boîtes s'entendent toujours en passant devant).", 3); }); }
+    $("radiobtn").addEventListener("click", () => { Audio.init(); RADIO.on = !RADIO.on; try { localStorage.setItem("2life-radio", RADIO.on ? "1" : "0"); } catch (e) { } lab(); if (G) msg(!RADIO.on ? "🎵 Musique coupée." : PLAYLIST.length ? "🎵 Radio allumée." : COMPO ? "🎵 Musique composée (mode test)." : "🎵 Radio allumée : les vrais titres arriveront dès que les accords avec les artistes seront signés.", 3); }); }
   $("mute").addEventListener("click", () => { Audio.init(); const m = Audio.toggle(); $("mute").textContent = m ? "Son coupé" : "Son"; $("mute").setAttribute("aria-pressed", String(m)); });
   $("best").textContent = (+(lsGet("zboss_best") || 0)).toLocaleString("fr-FR");
   resize(); show("menu");
