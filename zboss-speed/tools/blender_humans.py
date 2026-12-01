@@ -28,18 +28,18 @@ np.random.seed(7)
 # g: 1 homme / 0 femme ; mus, wt, h : 0..1 (0.5 = moyen) ; tone : facteur sur la peau
 VARIANTS = [
     dict(id="m1", g=1.0, mus=.62, wt=.42, h=.62, tone=1.00, top="tee", bottom="pants", hair="short"),
-    dict(id="m2", g=1.0, mus=.50, wt=.78, h=.48, tone=.80, top="shirt", bottom="pants", hair="short"),
+    dict(id="m2", g=1.0, mus=.50, wt=.78, h=.48, tone=.80, top="shirt", bottom="pants", hair="afro"),
     dict(id="m3", g=.95, mus=.80, wt=.38, h=.72, tone=.68, top="tank", bottom="shorts", hair="bald"),
-    dict(id="m4", g=1.0, mus=.55, wt=.55, h=.55, tone=.88, top="long", bottom="pants", hair="short"),
+    dict(id="m4", g=1.0, mus=.55, wt=.55, h=.55, tone=.88, top="long", bottom="pants", hair="fade"),
     dict(id="f1", g=0.0, mus=.45, wt=.55, h=.45, tone=.90, top="tee", bottom="pagne", hair="wrap"),
     dict(id="f2", g=0.0, mus=.40, wt=.80, h=.40, tone=.75, top="long", bottom="pagne", hair="wrap"),
-    dict(id="f3", g=.02, mus=.50, wt=.45, h=.60, tone=1.00, top="tank", bottom="pants", hair="puff"),
+    dict(id="f3", g=.02, mus=.50, wt=.45, h=.60, tone=1.00, top="tank", bottom="pants", hair="braids"),
     # âges de la vie (2 Life) : bébé, enfants, adolescents, seniors
     dict(id="bb", g=.5, mus=.5, wt=.6, h=.5, tone=.92, top="tee", bottom="shorts", hair="short", age={"baby": 1.0}, shoes=False),
     dict(id="cm", g=1.0, mus=.5, wt=.5, h=.5, tone=.85, top="tee", bottom="shorts", hair="short", age={"baby": .3, "child": .7}),
-    dict(id="cf", g=0.0, mus=.5, wt=.5, h=.5, tone=.95, top="tee", bottom="pagne", hair="puff", age={"baby": .3, "child": .7}),
-    dict(id="tm", g=1.0, mus=.55, wt=.45, h=.55, tone=.80, top="tee", bottom="pants", hair="short", age={"child": .4, "young": .6}),
-    dict(id="tf", g=0.0, mus=.5, wt=.45, h=.5, tone=1.00, top="tank", bottom="pants", hair="puff", age={"child": .4, "young": .6}),
+    dict(id="cf", g=0.0, mus=.5, wt=.5, h=.5, tone=.95, top="tee", bottom="pagne", hair="braids", age={"baby": .3, "child": .7}),
+    dict(id="tm", g=1.0, mus=.55, wt=.45, h=.55, tone=.80, top="tee", bottom="pants", hair="fade", age={"child": .4, "young": .6}),
+    dict(id="tf", g=0.0, mus=.5, wt=.45, h=.5, tone=1.00, top="tank", bottom="pants", hair="afro", age={"child": .4, "young": .6}),
     dict(id="om", g=1.0, mus=.4, wt=.6, h=.45, tone=.78, top="long", bottom="pants", hair="short", age={"young": .5, "old": .5}, gray=True),
     dict(id="of", g=0.0, mus=.4, wt=.7, h=.4, tone=.88, top="long", bottom="pagne", hair="wrap", age={"young": .5, "old": .5}),
 ]
@@ -686,6 +686,123 @@ EYEC = {}
 EYER = {}
 SZ = 1.0
 
+# ---------------------------------------------------------------- cheveux
+HAIR_NR = 16   # nombre de rangs de nattes d'une oreille à l'autre
+
+def hair_uv(ob, HC):
+    """projection sphérique autour de l'axe des oreilles : u = tour avant/dessus/arrière (couture sous le menton),
+    v = d'une oreille à l'autre ; les nattes suivent les lignes v = constante"""
+    c = vcos(ob) - HC
+    r = np.linalg.norm(c, axis=1) + 1e-9
+    u = np.arctan2(-c[:, 1], c[:, 2]) / (2 * math.pi) + .5
+    v = np.arccos(np.clip(c[:, 0] / r, -1, 1)) / math.pi
+    uvs = np.stack([u, v], 1)
+    uv = ob.data.uv_layers[0].data
+    for poly in ob.data.polygons:
+        for li in poly.loop_indices:
+            uv[li].uv = uvs[ob.data.loops[li].vertex_index]
+
+def hanging_braids(P, E, HC, HS, mat):
+    """tresses qui tombent derrière la tête (tubes torsadés, attachés à l'os de la tête)"""
+    rng = np.random.default_rng(len(P["id"]) * 7 + ord(P["id"][0]))
+    child = "age" in P and P["age"].get("child", 0) > .5
+    L = (.13 if child else .24) * HS
+    verts, faces, uvs = [], [], []
+    NS, NSEG = 6, 14
+    n = 15
+    for i in range(n):
+        a = math.radians(-78 + 156 * i / (n - 1)) + rng.normal(0, .04)
+        out = np.array([math.sin(a), math.cos(a), 0.0])
+        root = HC + out * .088 * HS + np.array([0, 0, (-.005 + .03 * (1 - abs(i - (n - 1) / 2) / ((n - 1) / 2))) * HS])
+        rad = .0038 * HS
+        row = (i % HAIR_NR + .5) / HAIR_NR
+        base = len(verts)
+        for k in range(NSEG + 1):
+            t = k / NSEG
+            p = root + out * .025 * HS * t + np.array([0, .035 * HS * t * t, -L * t * (1 + rng.normal(0, .03))])
+            fwd = np.array([0, .035 * t, -1.0]); fwd /= np.linalg.norm(fwd)
+            side = np.cross(fwd, out); side /= np.linalg.norm(side)
+            up2 = np.cross(side, fwd)
+            rr = rad * (1 - .35 * t) * (1 + .22 * abs(math.sin(t * 46)))   # noeuds de la tresse
+            for j in range(NS):
+                th = 2 * math.pi * j / NS
+                verts.append(tuple(p + (side * math.cos(th) + up2 * math.sin(th)) * rr))
+                uvs.append((.15 + .2 * t, row + (j / NS - .5) * .8 / HAIR_NR))
+        for k in range(NSEG):
+            for j in range(NS):
+                a0 = base + k * NS + j; a1 = base + k * NS + (j + 1) % NS
+                faces.append((a0, a1, a1 + NS, a0 + NS))
+        c = len(verts); verts.append(tuple(root + out * .025 * HS + np.array([0, .035 * HS, -L - .004])))
+        uvs.append((.35, row))
+        for j in range(NS):
+            faces.append((base + NSEG * NS + j, base + NSEG * NS + (j + 1) % NS, c))
+    me = bpy.data.meshes.new("braids_" + P["id"])
+    me.from_pydata(verts, [], faces)
+    uv = me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            uv.data[li].uv = uvs[me.loops[li].vertex_index]
+    me.materials.append(mat)
+    ob = bpy.data.objects.new("braids_" + P["id"], me)
+    bpy.context.collection.objects.link(ob)
+    for b in BONES:
+        ob.vertex_groups.new(name=b)
+    ob.vertex_groups["head"].add(list(range(len(verts))), 1.0, "REPLACE")
+    return ob
+
+def hair_image(style, N=512):
+    """texture des cheveux crépus dans l'espace (u, v) de hair_uv : couleur (linéaire) + normale"""
+    from PIL import Image
+    rng = np.random.default_rng({"short": 1, "fade": 2, "afro": 3, "braids": 4, "gray": 5}[style])
+    def field(sz):
+        a = rng.random((sz, sz))
+        im = Image.fromarray((a * 255).astype(np.uint8)).resize((N, N), Image.BICUBIC)
+        return np.asarray(im) / 255.
+    v, u = (np.mgrid[0:N, 0:N] + .5) / N
+    v = 1 - v
+    # boucles serrées : crêtes vermiculées (1 - |2n - 1|) à deux échelles
+    n1, n2 = field(N // 3), field(N // 6)
+    coil = (1 - np.abs(2 * n1 - 1)) * .65 + (1 - np.abs(2 * n2 - 1)) * .35
+    sheen = field(12)
+    if style == "gray":
+        base, hi = np.array(srgb("#6f6a64")[:3]), np.array(srgb("#c9c4bd")[:3])
+    elif style == "afro":
+        base, hi = np.array(srgb("#120c09")[:3]), np.array(srgb("#3a2618")[:3])
+    else:
+        base, hi = np.array(srgb("#0e0a08")[:3]), np.array(srgb("#2c211b")[:3])
+    t = np.clip(coil * (.55 + .6 * sheen), 0, 1) ** 1.6
+    col = base * (1 - t[..., None]) + hi * t[..., None]
+    h = coil * .6
+    if style == "braids":
+        w = v * HAIR_NR
+        f = w - np.floor(w) - .5
+        prof = np.sqrt(np.clip(1 - (f / .4) ** 2, 0, 1))
+        weave = np.abs(np.sin(u * 2 * math.pi * 140 + np.sign(f) * 1.3 + f * 4))
+        bh = prof * (.55 + .45 * weave)
+        part = smooth(.05, .0, prof)
+        scalp = np.array(srgb("#3b2419")[:3])
+        bc = base * (1 - (bh * weave)[..., None] * .7) + hi * (bh * weave)[..., None] * .9
+        col = bc * (1 - part[..., None]) + scalp * part[..., None]
+        h = bh * 1.4 + coil * .15
+    sx = 1.5
+    gy, gx = np.gradient(h)
+    nx, ny = -gx * sx * 2, gy * sx * 2
+    ln = np.sqrt(nx * nx + ny * ny + 1)
+    nrm = np.stack([nx / ln, ny / ln, 1 / ln], -1) * .5 + .5
+    return np.clip(col, 0, 1), nrm
+
+def hair_material(name, style, rough):
+    m = material(name, [1, 1, 1, 1], rough)
+    col, nrm = hair_image(style)
+    nt = m.node_tree; bs = nt.nodes["Principled BSDF"]
+    tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = to_image(name + "_col", col)
+    nt.links.new(tx.outputs["Color"], bs.inputs["Base Color"])
+    tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = to_image(name + "_nrm", nrm, False)
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
+    nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    return m
+
 def build_variant(P, mats):
     B = morph(P)
     J0 = bone_frames(B)
@@ -774,16 +891,20 @@ def build_variant(P, mats):
     # cheveux / foulard (calotte du crâne dupliquée et gonflée)
     if P["hair"] != "bald":
         E = (EYEC["l"] + EYEC["r"]) / 2
-        hd = WM[:, BI["head"]] + WM[:, BI["neck_01"]] * (P["hair"] != "short")
+        st = P["hair"]
+        crop = st in ("short", "fade", "afro", "braids")          # coupes posées sur le crâne (sans la nuque)
+        hd = WM[:, BI["head"]] + WM[:, BI["neck_01"]] * (not crop)
         HS = max(.6, min(1.0, (B[:, 2].max() - E[2]) / .115))   # tête plus petite chez l'enfant
         rel = (B - E) / HS
         y = rel[:, 1]  # <0 = devant
-        if P["hair"] == "short":
+        if st in ("short", "fade"):
             line = np.interp(y, [-.12, -.07, 0, .05, .12], [.074, .066, .042, -.02, -.07])  # front dégagé au-dessus des sourcils
+        elif st == "braids":
+            line = np.interp(y, [-.12, -.07, 0, .05, .12], [.07, .062, .036, -.025, -.075])
         else:
             line = np.interp(y, [-.12, -.07, 0, .05, .12], [.066, .058, .03, -.03, -.085])
         z = rel[:, 2]
-        if P["hair"] == "short":
+        if crop:
             ear = smooth(.05, .065, np.abs(rel[:, 0])) * smooth(.025, .045, y) * smooth(.135, .115, y) * smooth(.05, .03, z)
         else:
             ear = np.zeros(NV)
@@ -791,13 +912,29 @@ def build_variant(P, mats):
         HM = smooth(line - .012, line + .012, z) * (1 - ear)
         ok = (hd > .5) & (z > line - .03)
         hf = faces_where("body", ok)
-        ob = make_mesh("hair_" + P["id"], B, hf, mats["wax" if P["hair"] == "wrap" else "hairgray" if P.get("gray") else "hair"])
+        mk = "wax" if st == "wrap" else "hairgray" if P.get("gray") else "hair_" + ("short" if st == "puff" else st)
+        ob = make_mesh("hair_" + P["id"], B, hf, mats[mk])
         oi = orig_index(ob)
         m = HM[oi]
         top = B[:, 2].max()
-        if P["hair"] == "short":
+        HC = E + np.array([0, .035, .025]) * HS            # centre approximatif du crâne
+        if st == "short":
             inflate(ob, lambda c, n: (-.004 + .011 * m) * HS)
-        elif P["hair"] == "puff":
+        elif st == "fade":
+            # dégradé : volume dessus, presque ras sur les côtés et la nuque
+            inflate(ob, lambda c, n: HS * (-.004 + m * (.0035 + .011 * smooth(E[2] + .035 * HS, E[2] + .085 * HS, c[:, 2]) * smooth(.075, .04, np.abs(c[:, 0] - E[0]) / HS))))
+        elif st == "braids":
+            inflate(ob, lambda c, n: (-.004 + .0075 * m) * HS)   # nattes collées au crâne
+        elif st == "afro":
+            def afro(c, n):
+                d = c - HC
+                k = smooth(E[2] - .03 * HS, top, c[:, 2])
+                lump = .005 * vnoise(c, 70, 2.0)
+                side = smooth(.02, .07, np.abs(c[:, 0] - E[0]) / HS)       # volume aussi sur les côtés : forme ronde
+                back = smooth(-.01, .08, (c[:, 1] - E[1]) / HS)
+                return HS * (-.004 + m * (.02 + .034 * k + .007 * side * smooth(E[2] - .01 * HS, E[2] + .05 * HS, c[:, 2]) + .01 * back + lump))
+            inflate(ob, afro)
+        elif st == "puff":
             def puff(c, n):
                 k = smooth(E[2] + .02, top - .01, c[:, 2])
                 return HS * (-.004 + m * (.014 + .022 * k + .004 * np.sin(c[:, 0] * 300) * np.sin(c[:, 1] * 280) * np.sin(c[:, 2] * 260)))
@@ -815,6 +952,10 @@ def build_variant(P, mats):
             for poly in ob.data.polygons:
                 for li in poly.loop_indices:
                     uv[li].uv = uvs[ob.data.loops[li].vertex_index]
+        if st != "wrap":
+            hair_uv(ob, HC)
+        if st == "braids":
+            objs.append(hanging_braids(P, E, HC, HS, mats[mk]))
         objs.append(ob)
     return B, J, body, eyes, objs
 
@@ -956,8 +1097,11 @@ def main():
         "shirt": material("shirt", srgb("#e8e4dc"), .85),
         "pants": material("pants", srgb("#2b3346"), .85),
         "shoes": material("shoes", srgb("#1a1a1c"), .5),
-        "hair": material("hair", srgb("#0d0a09"), .9),
-        "hairgray": material("hairgray", srgb("#9a958f"), .9),
+        "hair_short": hair_material("hair_short", "short", .55),
+        "hair_fade": hair_material("hair_fade", "fade", .55),
+        "hair_afro": hair_material("hair_afro", "afro", .7),
+        "hair_braids": hair_material("hair_braids", "braids", .45),
+        "hairgray": hair_material("hairgray", "gray", .6),
         "wax": material("wax", [1, 1, 1, 1], .8, wax),
     }
     skin_img = None
@@ -980,6 +1124,8 @@ def main():
             m = e.modifiers.new("s", "SUBSURF"); m.levels = 1
             bpy.context.view_layer.objects.active = e; bpy.ops.object.modifier_apply(modifier="s")
         for o in objs:
+            if o.name.startswith("braids_"):
+                continue   # les tresses gardent leurs noeuds
             # le bord du vêtement est protégé pendant la décimation (sinon il redevient en dents de scie)
             bm = bmesh.new(); bm.from_mesh(o.data)
             edge = {v.index for e in bm.edges if e.is_boundary for v in e.verts}

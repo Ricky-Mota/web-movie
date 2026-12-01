@@ -1156,7 +1156,7 @@
     }
     else if (name === "shirt" || name === "pants" || name === "wax") { P.roughness = name === "pants" ? .78 : .85; P.normalMap = WEAVE; P.normalScale.set(.35, .35); P.sheen = new THREE.Color(.12, .12, .12); P.envMapIntensity = .35; }
     else if (name === "shoes") { P.roughness = .32; P.clearcoat = .5; P.clearcoatRoughness = .25; P.envMapIntensity = .9; }
-    else if (/^hair/.test(name)) { P.roughness = .55; P.sheen = new THREE.Color(.25, .22, .2); P.envMapIntensity = .5; P.normalMap = HAIR_COIL; P.normalScale.set(.9, .9); }
+    else if (/^hair/.test(name)) { P.roughness = .55; P.sheen = new THREE.Color(.25, .22, .2); P.envMapIntensity = .5; if (m.normalMap) { P.normalMap = m.normalMap; P.normalScale.copy(m.normalScale); P.sheen = new THREE.Color(.06, .05, .045); P.roughness = Math.max(.62, m.roughness); P.envMapIntensity = .3; } else { P.normalMap = HAIR_COIL; P.normalScale.set(.9, .9); } }
     return P;
   }
   // accessoires du personnage du joueur : montre, sac à dos, smartphone à la main quand il s'arrête
@@ -1309,7 +1309,7 @@
         const hash = ((q.look || 0) * 2654435761 + Math.floor((q.x0 || q.x) * 7)) >>> 0;
         const v = q.player ? "m1" : q.kit ? (hash % 2 ? "m3" : "m1") : L.cop ? (L.woman ? "f2" : (hash % 2 ? "m2" : "m4")) : q.lookBiz ? (L.woman ? "f2" : (hash % 3 ? "m4" : "m2")) : L.woman ? WOMEN[hash % WOMEN.length] : MEN[hash % MEN.length];
         if (!HUM.tpl[v]) return;
-        h = humInstance(v); h.ped = q; h.cur = null; h.mixer.stopAllAction(); HUM.byPed.set(q, h); scene.add(h.obj);
+        h = humInstance(v); h.v = v; h.ped = q; h.cur = null; h.mixer.stopAllAction(); HUM.byPed.set(q, h); scene.add(h.obj);
         if (!q.player) dropKit(h);
         const m = h.mats;
         // couleurs du jeu (sRGB) -> espace linéaire des matériaux glTF
@@ -2234,7 +2234,7 @@
   let PORTRAIT = null;
   function portraitCam() {
     if (PORTRAIT.at) { camera.position.set(...PORTRAIT.at); camera.lookAt(...PORTRAIT.to); return; }   // vue libre de contrôle
-    let h = null; for (const [q, x] of HUM.byPed) if (q.player) { h = x; break; }
+    let h = null; for (const [q, x] of HUM.byPed) if (PORTRAIT.v ? x.v === PORTRAIT.v : q.player) { h = x; break; }
     if (!h) return; const B = boneMap(h), hd = B.head || B.neck_01; if (!hd) return;
     const p = new THREE.Vector3(); hd.getWorldPosition(p); const yaw = h.obj.rotation.y + (PORTRAIT.a || 0), d = PORTRAIT.d || 1.1;
     camera.position.set(p.x + Math.sin(yaw) * d, p.y + (PORTRAIT.dy || 0), p.z + Math.cos(yaw) * d); camera.lookAt(p.x, p.y + (PORTRAIT.ly || 0), p.z);
