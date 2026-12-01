@@ -976,12 +976,17 @@
 
   // ------------------------------------------------------------ Piétons (instanciés : 1 appel de dessin par partie du corps)
   const PEDMAX = 96;
-  const SKIN = ["#3b2219", "#4a2c1f", "#5a3826", "#6b4430", "#2f1b14", "#7a4e36"];
+  const SKIN = ["#5a3826", "#6b4430", "#7a4e36", "#8a5c40", "#4a2c1f", "#9a6a4c"];   // un peu plus clairs (v94)
   const WAX = ["#e8a317", "#1f7a8c", "#c0392b", "#8e44ad", "#16a085", "#d35400", "#2c3e50", "#f1c40f"];
   const SHIRT = ["#f4f4f2", "#1e3a8a", "#b91c1c", "#0f766e", "#f59e0b", "#374151", "#7c3aed", "#e11d48"];
   const PANTS = ["#1f2937", "#3f3f46", "#1e3a5f", "#4b3621", "#d6d3d1"];
+  // tenues de ville coordonnées (haut, bas, chaussures) : couleurs qui vont ensemble, comme en vrai à Kinshasa
+  const OUTFIT_M = [["#f4f1ea", "#1e3a5f", "#f5f5f5"], ["#1e3a8a", "#d6c7a1", "#5b3a1e"], ["#0f172a", "#e7e2d6", "#f5f5f5"], ["#7a1f2b", "#1f2937", "#111"],
+    ["#e9d8a6", "#3b2a1e", "#3b2a1e"], ["#14532d", "#d6d3d1", "#f5f5f5"], ["#f8fafc", "#3f3f46", "#111"], ["#c2410c", "#1e293b", "#f5f5f5"], ["#334155", "#c8b68e", "#5b3a1e"], ["#111827", "#111827", "#e5e7eb"]];
+  const OUTFIT_F = [["#f8f1e7", "#1e3a5f", "#c9a227"], ["#be123c", "#111827", "#111"], ["#fde68a", "#f8fafc", "#f5f5f5"], ["#0f766e", "#e7e2d6", "#5b3a1e"],
+    ["#1f2937", "#c2410c", "#111"], ["#f5d0e1", "#334155", "#f5f5f5"], ["#ffffff", "#7c2d12", "#c9a227"], ["#6d28d9", "#1f2937", "#111"]];
   // tenue de ville (centre-ville) : costumes et tailleurs sombres, cravates
-  const SUIT = ["#111a33", "#1b1d22", "#0d0e11", "#16264a", "#3b2a1e", "#262a31", "#b9a582"];
+  const SUIT = ["#111a33", "#1b1d22", "#0d0e11", "#16264a", "#3b2a1e", "#262a31", "#b9a582", "#4b4f56", "#5a5e66"];
   const BAGC = new THREE.Color("#140d08").convertSRGBToLinear();
   const TIE = ["#8b1e2d", "#1e3a8a", "#b8860b", "#0f5132", "#5b2a86", "#c0392b"];
   const waxTex = canvasTex(64, 64, (c, w, h) => { c.fillStyle = "#fff"; c.fillRect(0, 0, w, h); c.fillStyle = "rgba(0,0,0,.35)"; for (let y = 0; y < h; y += 16) for (let x = (y / 16 % 2) * 8; x < w; x += 16) { c.beginPath(); c.arc(x, y, 5, 0, 6.3); c.fill(); } c.strokeStyle = "rgba(255,255,255,.6)"; c.lineWidth = 2; for (let y = 8; y < h; y += 16) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); } }, true);
@@ -1088,6 +1093,11 @@
       wrap: woman && rd() < .55 ? new THREE.Color(WAX[(rd() * WAX.length) | 0]) : null,
       sleeve: rd() < .5, h: tall, shoe: new THREE.Color(["#111", "#f5f5f5", "#5b3a1e", "#1d4ed8"][(rd() * 4) | 0]),
     };
+    // v94 : la moitié des passants (hors joueur, personnel, femmes en wax) porte une tenue de ville coordonnée
+    if (!q.player && !q.staff && rd() < .6) {
+      const O = woman ? OUTFIT_F : OUTFIT_M, o = O[(rd() * O.length) | 0];
+      if (!woman || !q.lookC.wrap) { q.lookC.top.set(o[0]); q.lookC.low.set(o[1]); q.lookC.shoe.set(o[2]); q.lookC.sleeve = rd() < .6; }
+    }
     // mêmes couleurs en espace linéaire pour les silhouettes simplifiées (sinon la peau sort beige à l'écran)
     const L = q.lookC, lin = c => c && c.clone().convertSRGBToLinear();
     L.fb = { skin: lin(L.skin), top: lin(L.top), low: lin(L.low), wrap: lin(L.wrap), shoe: lin(L.shoe) };
@@ -1136,14 +1146,27 @@
   const SKIN_BUMP = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"); const d = x.createImageData(128, 128);
     for (let k = 0; k < d.data.length; k += 4) { const n = (Math.random() - .5) * 16; d.data[k] = 128 + n; d.data[k + 1] = 128 + (Math.random() - .5) * 16; d.data[k + 2] = 255; d.data[k + 3] = 255; }
     x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 24); return t; })();
+  // cheveux crépus courts : petites boucles serrées en relief (texture procédurale répétée)
+  const HAIR_COIL = (() => { const N = 128, c = document.createElement("canvas"); c.width = c.height = N; const x = c.getContext("2d"); const h = new Float32Array(N * N);
+    for (let k = 0; k < 700; k++) { const cx = Math.random() * N, cy = Math.random() * N, r = 1.5 + Math.random() * 2.2;
+      for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const d = Math.hypot(i, j) / r; if (d < 1) { const X = (Math.floor(cx) + i + N) % N, Y = (Math.floor(cy) + j + N) % N; h[Y * N + X] = Math.max(h[Y * N + X], Math.sqrt(1 - d * d)); } } }
+    const d = x.createImageData(N, N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4, gx = h[j * N + (i + 1) % N] - h[j * N + (i + N - 1) % N], gy = h[((j + 1) % N) * N + i] - h[((j + N - 1) % N) * N + i];
+      d.data[k] = 128 - gx * 90; d.data[k + 1] = 128 + gy * 90; d.data[k + 2] = 255; d.data[k + 3] = 255; }
+    x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(36, 36); return t; })();
   function humPBR(m) {
     const name = (m.name || "").replace(/\..*$/, "");
     if (!m.isMeshStandardMaterial || name === "eye") { if (m.isMeshStandardMaterial) { m.roughness = .08; m.envMapIntensity = 1.2; } return m; }
     const P = new THREE.MeshPhysicalMaterial({ name: m.name, map: m.map, color: m.color, skinning: true, roughness: m.roughness, metalness: 0, transparent: m.transparent, alphaTest: m.alphaTest, side: m.side });
-    if (name === "skin") { P.roughness = .5; P.clearcoat = .12; P.clearcoatRoughness = .45; P.normalMap = SKIN_BUMP; P.normalScale.set(.12, .12); P.envMapIntensity = .55; P.sheen = new THREE.Color(.18, .1, .08); }
+    if (name === "skin" || name === "face") {
+      // v92 : cartes du glb (pores, rides, sourcils / zone T et lèvres brillantes) ; sinon relief procédural
+      if (m.normalMap) { P.normalMap = m.normalMap; P.normalScale.copy(m.normalScale); P.roughnessMap = m.roughnessMap; P.roughness = 1; }
+      else { P.roughness = .5; P.normalMap = SKIN_BUMP; P.normalScale.set(.12, .12); }
+      P.clearcoat = .06; P.clearcoatRoughness = .5; P.envMapIntensity = .5; P.sheen = new THREE.Color(.1, .085, .075);
+    }
     else if (name === "shirt" || name === "pants" || name === "wax") { P.roughness = name === "pants" ? .78 : .85; P.normalMap = WEAVE; P.normalScale.set(.35, .35); P.sheen = new THREE.Color(.12, .12, .12); P.envMapIntensity = .35; }
     else if (name === "shoes") { P.roughness = .32; P.clearcoat = .5; P.clearcoatRoughness = .25; P.envMapIntensity = .9; }
-    else if (/^hair/.test(name)) { P.roughness = .42; P.sheen = new THREE.Color(.25, .22, .2); P.envMapIntensity = .6; }
+    else if (/^hair/.test(name)) { P.roughness = .55; P.sheen = new THREE.Color(.25, .22, .2); P.envMapIntensity = .5; if (m.normalMap) { P.normalMap = m.normalMap; P.normalScale.copy(m.normalScale); P.sheen = new THREE.Color(.06, .05, .045); P.roughness = Math.max(.62, m.roughness); P.envMapIntensity = .3; } else { P.normalMap = HAIR_COIL; P.normalScale.set(.9, .9); } }
     return P;
   }
   // accessoires du personnage du joueur : montre, sac à dos, smartphone à la main quand il s'arrête
@@ -1296,7 +1319,7 @@
         const hash = ((q.look || 0) * 2654435761 + Math.floor((q.x0 || q.x) * 7)) >>> 0;
         const v = q.player ? "m1" : q.kit ? (hash % 2 ? "m3" : "m1") : L.cop ? (L.woman ? "f2" : (hash % 2 ? "m2" : "m4")) : q.lookBiz ? (L.woman ? "f2" : (hash % 3 ? "m4" : "m2")) : L.woman ? WOMEN[hash % WOMEN.length] : MEN[hash % MEN.length];
         if (!HUM.tpl[v]) return;
-        h = humInstance(v); h.ped = q; h.cur = null; h.mixer.stopAllAction(); HUM.byPed.set(q, h); scene.add(h.obj);
+        h = humInstance(v); h.v = v; h.ped = q; h.cur = null; h.mixer.stopAllAction(); HUM.byPed.set(q, h); scene.add(h.obj);
         if (!q.player) dropKit(h);
         const m = h.mats;
         // couleurs du jeu (sRGB) -> espace linéaire des matériaux glTF
@@ -2221,7 +2244,7 @@
   let PORTRAIT = null;
   function portraitCam() {
     if (PORTRAIT.at) { camera.position.set(...PORTRAIT.at); camera.lookAt(...PORTRAIT.to); return; }   // vue libre de contrôle
-    let h = null; for (const [q, x] of HUM.byPed) if (q.player) { h = x; break; }
+    let h = null; for (const [q, x] of HUM.byPed) if (PORTRAIT.v ? x.v === PORTRAIT.v : q.player) { h = x; break; }
     if (!h) return; const B = boneMap(h), hd = B.head || B.neck_01; if (!hd) return;
     const p = new THREE.Vector3(); hd.getWorldPosition(p); const yaw = h.obj.rotation.y + (PORTRAIT.a || 0), d = PORTRAIT.d || 1.1;
     camera.position.set(p.x + Math.sin(yaw) * d, p.y + (PORTRAIT.dy || 0), p.z + Math.cos(yaw) * d); camera.lookAt(p.x, p.y + (PORTRAIT.ly || 0), p.z);
