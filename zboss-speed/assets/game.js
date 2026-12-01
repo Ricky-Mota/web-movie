@@ -2542,7 +2542,11 @@
     }
   }
   // la musique de l'ambiance : à fond dans la boîte ou au concert, douce à la piscine, étouffée quand on passe devant
-  function musicFor() {
+  // 01/12 : la musique composée par le jeu est coupée (jugée trop mauvaise). Seuls les vrais titres sous licence jouent.
+  // Pour la réécouter en test : ?compo=1 dans l'adresse, ou localStorage « 2life-compo » = « 1 ».
+  const COMPO = (() => { try { return /[?&]compo=1/.test(location.search) || localStorage.getItem("2life-compo") === "1"; } catch (e) { return false; } })();
+  function musicFor() { const m = musicFor0(); return m[0] && m[0] !== "playlist" && !COMPO ? [null] : m; }
+  function musicFor0() {
     if (!WALK || !G || G.over || G.paused) return [null];
     const R = G.room;
     if (R && (R.kind === "club" || R.kind === "concert")) return ["ndombolo", R.kind === "concert" ? .95 : .8, false];
@@ -2573,7 +2577,17 @@
     if (k === npLast) return; npLast = k; el.hidden = !n; if (!n) return;
     const STY = { rumba: "Rumba", ndombolo: "Ndombolo", soukous: "Soukous" };
     el.innerHTML = '<span class="np-ic">🎵</span><span class="np-tx"><b>' + (n.etouffe ? "Musique du bar · " : "En ce moment · ") + n.titre + "</b><small>" + n.artiste + (n.style ? " · " + STY[n.style] : "") + (n.vrai ? "" : " · composé par le jeu") + "</small></span>";
-    el.classList.remove("np-in"); void el.offsetWidth; el.classList.add("np-in");
+    el.classList.remove("np-in", "np-mini"); void el.offsetWidth; el.classList.add("np-in"); npShow = now;
+  }
+  // la carte se range en pastille après 6 s ; un toucher la rouvre ; cachée pendant les notifications du jeu
+  let npShow = 0;
+  function nowPlayingTick() {
+    const el = document.getElementById("nowplaying"); if (!el || el.hidden) return;
+    const now = performance.now();
+    if (!el.npTap) { el.npTap = true; el.addEventListener("click", () => { el.classList.remove("np-mini"); npShow = performance.now(); }); }
+    el.classList.toggle("np-mini", now - npShow > 6000);
+    const msgs = document.getElementById("h-msgs");
+    el.classList.toggle("np-busy", !!(msgs && msgs.children.length) && !el.classList.contains("np-mini"));
   }
   const RADIO = { on: (() => { try { return localStorage.getItem("2life-radio") !== "0"; } catch (e) { return true; } })(), vol: .9 };
   // le personnage du joueur entre vraiment dans le lieu (il disparaît derrière la porte), puis ressort
@@ -3287,7 +3301,7 @@
     const sirenNear = G.cops.reduce((m, c) => c.alive && c.mode === "chase" ? Math.max(m, 1 - Math.hypot(c.x - p.x, c.y - p.y) / 1400) : m, 0);
     { const ride = G.auto && (G.auto.phase === "ride" || G.auto.phase === "inbus");   // à pied : pas de moteur ; en taxi, moto ou bus : moteur discret
       Audio.update(Math.min(1.2, sp / p.maxSpeed), WALK ? (ride ? .8 : 0) : p.inp.gas, Math.max(0, sirenNear), !G.over && !G.paused, WALK ? (ride ? .5 : 0) : 1); }
-    { const m = musicFor(); Audio.music(m[0], m[1], m[2]); nowPlayingUI(); }
+    { const m = musicFor(); Audio.music(m[0], m[1], m[2]); nowPlayingUI(); nowPlayingTick(); }
     if (WALK && G.hour >= 17 && starNight() && G.starTold !== G.day && STAR) { G.starTold = G.day; msg("⭐ Soirée star ce soir à Kin Show Arena : " + starName() + " en concert de 19 h à 1 h. Billet " + STAR_PRICE + " e-makuta.", 6, "ok"); }
   }
   function sparks(x, y, n) { for (let k = 0; k < n; k++) { const a = rand() * 6.28, v = 80 + rand() * 260; G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .35, max: .35, kind: "spark", r: 2 }); } }
@@ -3616,7 +3630,7 @@
   window.ZBOSS_CAMLABEL = camLabel;
   camLabel();
   if ($("radiobtn")) { const lab = () => { $("radiobtn").textContent = RADIO.on ? "🎵 Musique" : "🎵 Musique coupée"; $("radiobtn").setAttribute("aria-pressed", String(RADIO.on)); }; lab();
-    $("radiobtn").addEventListener("click", () => { Audio.init(); RADIO.on = !RADIO.on; try { localStorage.setItem("2life-radio", RADIO.on ? "1" : "0"); } catch (e) { } lab(); if (G) msg(RADIO.on ? "🎵 Musique congolaise : rumba le jour, ndombolo et soukous le soir." : "🎵 Musique coupée (les bars et boîtes s'entendent toujours en passant devant).", 3); }); }
+    $("radiobtn").addEventListener("click", () => { Audio.init(); RADIO.on = !RADIO.on; try { localStorage.setItem("2life-radio", RADIO.on ? "1" : "0"); } catch (e) { } lab(); if (G) msg(!RADIO.on ? "🎵 Musique coupée." : PLAYLIST.length ? "🎵 Radio allumée." : COMPO ? "🎵 Musique composée (mode test)." : "🎵 Radio allumée : les vrais titres arriveront dès que les accords avec les artistes seront signés.", 3); }); }
   $("mute").addEventListener("click", () => { Audio.init(); const m = Audio.toggle(); $("mute").textContent = m ? "Son coupé" : "Son"; $("mute").setAttribute("aria-pressed", String(m)); });
   $("best").textContent = (+(lsGet("zboss_best") || 0)).toLocaleString("fr-FR");
   resize(); show("menu");
