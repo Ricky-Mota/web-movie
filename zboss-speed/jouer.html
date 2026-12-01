@@ -126,14 +126,21 @@
     #interior .in-h { margin: 0; color: #b9c0cc; font-size: 13px; } #interior .in-me { background: rgba(255,90,31,.14); border-radius: 10px; padding: 8px 10px; }
     #interior .in-close { margin-top: 12px; width: 100%; background: #ff5a1f; color: #fff; border: 0; border-radius: 10px; padding: 10px; font: 700 14px var(--font-body); cursor: pointer; }
     #interior .in-pio { color: #ffd23f; font-size: 13px; }
-    #nowplaying { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center; gap: 10px; max-width: min(360px, calc(100vw - 24px)); padding: 8px 14px 8px 10px; border-radius: 14px; background: rgba(15, 17, 24, .72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, .14); color: #fff; font: 13px/1.25 system-ui, sans-serif; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+    /* v95 : carte radio en haut au centre, compacte ; elle s'affiche 6 s à chaque nouveau titre puis se range en petite pastille 🎵,
+       et se cache pendant qu'une notification du jeu est affichée (plus de chevauchement avec les boutons ni les messages) */
+    #nowplaying { position: fixed; left: 50%; transform: translateX(-50%); top: calc(max(8px, env(safe-area-inset-top)) + 2px); z-index: 8; display: flex; align-items: center; gap: 8px; max-width: min(340px, calc(100vw - 150px)); padding: 6px 12px 6px 8px; border-radius: 999px; background: rgba(15, 17, 24, .78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, .14); color: #fff; font: 12px/1.2 system-ui, sans-serif; pointer-events: auto; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.35); transition: opacity .3s; }
+    body.in-room #nowplaying { top: calc(max(8px, env(safe-area-inset-top)) + 54px); }
+    #nowplaying.np-mini { left: auto; right: max(10px, env(safe-area-inset-right)); transform: none; padding: 6px; max-width: none; }
+    #nowplaying.np-mini .np-tx { display: none; }
+    #nowplaying.np-busy { opacity: 0; pointer-events: none; }
+    .msgs:not(:empty) ~ .rotate { display: none !important; }   /* l'astuce « Tourne ton téléphone » ne recouvre plus les messages */
     #nowplaying[hidden] { display: none; }
-    #nowplaying .np-ic { font-size: 20px; animation: npBeat 0.9s ease-in-out infinite; }
+    #nowplaying .np-ic { font-size: 18px; animation: npBeat 0.9s ease-in-out infinite; }
     #nowplaying .np-tx { display: flex; flex-direction: column; min-width: 0; }
     #nowplaying b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #nowplaying small { opacity: .75; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #nowplaying.np-in { animation: npIn .5s ease-out; }
-    @keyframes npIn { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes npIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes npBeat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
     @media (prefers-reduced-motion: reduce) { #nowplaying .np-ic, #nowplaying.np-in { animation: none; } }
     #roombar { position: fixed; left: 50%; transform: translateX(-50%); top: max(10px, env(safe-area-inset-top)); z-index: 7; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 32px); background: rgba(5,7,12,.86); color: #fff; border: 1px solid rgba(255,210,63,.45); border-radius: 14px; padding: 7px 10px; font: 700 13px var(--font-body); }
@@ -229,7 +236,7 @@
     .bureau-msg{min-height:1.4em;color:#7dff8a;font-size:14px}
   </style>
   <script>window.TWOLIFE_WALK = true; document.body.classList.add("walk");</script>
-  <script src="assets/cars.js?v=94"></script>
+  <script src="assets/cars.js?v=95"></script>
   <script>if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("is-touch");</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -243,12 +250,12 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
-  <script src="assets/kinshasa.js?v=94"></script>
-  <script src="assets/lieux-kinshasa.js?v=94"></script>
-  <script src="assets/musique/playlist.js?v=94"></script>
-  <script src="assets/game.js?v=94"></script>
-  <script src="assets/cars3d.js?v=94"></script>
-  <script src="assets/game3d.js?v=94"></script>
+  <script src="assets/kinshasa.js?v=95"></script>
+  <script src="assets/lieux-kinshasa.js?v=95"></script>
+  <script src="assets/musique/playlist.js?v=95"></script>
+  <script src="assets/game.js?v=95"></script>
+  <script src="assets/cars3d.js?v=95"></script>
+  <script src="assets/game3d.js?v=95"></script>
   <script type="module" src="assets/bandeau.js"></script>
 </body>
 </html>

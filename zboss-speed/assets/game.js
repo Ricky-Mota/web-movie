@@ -2573,7 +2573,17 @@
     if (k === npLast) return; npLast = k; el.hidden = !n; if (!n) return;
     const STY = { rumba: "Rumba", ndombolo: "Ndombolo", soukous: "Soukous" };
     el.innerHTML = '<span class="np-ic">🎵</span><span class="np-tx"><b>' + (n.etouffe ? "Musique du bar · " : "En ce moment · ") + n.titre + "</b><small>" + n.artiste + (n.style ? " · " + STY[n.style] : "") + (n.vrai ? "" : " · composé par le jeu") + "</small></span>";
-    el.classList.remove("np-in"); void el.offsetWidth; el.classList.add("np-in");
+    el.classList.remove("np-in", "np-mini"); void el.offsetWidth; el.classList.add("np-in"); npShow = now;
+  }
+  // la carte se range en pastille après 6 s ; un toucher la rouvre ; cachée pendant les notifications du jeu
+  let npShow = 0;
+  function nowPlayingTick() {
+    const el = document.getElementById("nowplaying"); if (!el || el.hidden) return;
+    const now = performance.now();
+    if (!el.npTap) { el.npTap = true; el.addEventListener("click", () => { el.classList.remove("np-mini"); npShow = performance.now(); }); }
+    el.classList.toggle("np-mini", now - npShow > 6000);
+    const msgs = document.getElementById("h-msgs");
+    el.classList.toggle("np-busy", !!(msgs && msgs.children.length) && !el.classList.contains("np-mini"));
   }
   const RADIO = { on: (() => { try { return localStorage.getItem("2life-radio") !== "0"; } catch (e) { return true; } })(), vol: .9 };
   // le personnage du joueur entre vraiment dans le lieu (il disparaît derrière la porte), puis ressort
@@ -3287,7 +3297,7 @@
     const sirenNear = G.cops.reduce((m, c) => c.alive && c.mode === "chase" ? Math.max(m, 1 - Math.hypot(c.x - p.x, c.y - p.y) / 1400) : m, 0);
     { const ride = G.auto && (G.auto.phase === "ride" || G.auto.phase === "inbus");   // à pied : pas de moteur ; en taxi, moto ou bus : moteur discret
       Audio.update(Math.min(1.2, sp / p.maxSpeed), WALK ? (ride ? .8 : 0) : p.inp.gas, Math.max(0, sirenNear), !G.over && !G.paused, WALK ? (ride ? .5 : 0) : 1); }
-    { const m = musicFor(); Audio.music(m[0], m[1], m[2]); nowPlayingUI(); }
+    { const m = musicFor(); Audio.music(m[0], m[1], m[2]); nowPlayingUI(); nowPlayingTick(); }
     if (WALK && G.hour >= 17 && starNight() && G.starTold !== G.day && STAR) { G.starTold = G.day; msg("⭐ Soirée star ce soir à Kin Show Arena : " + starName() + " en concert de 19 h à 1 h. Billet " + STAR_PRICE + " e-makuta.", 6, "ok"); }
   }
   function sparks(x, y, n) { for (let k = 0; k < n; k++) { const a = rand() * 6.28, v = 80 + rand() * 260; G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .35, max: .35, kind: "spark", r: 2 }); } }
