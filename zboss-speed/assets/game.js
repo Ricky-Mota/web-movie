@@ -3551,13 +3551,16 @@
     if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); }
   }
   // pionnier ? (les 100 premiers inscrits) : demandé au serveur ; en démo, tout le monde l'est pour essayer
-  let PIO = null;
+  let PIO = null, pioHint = false;
   function pioneerCheck() {
-    const apply = j => { PIO = j; if (G) G.pionnier = !!j.pionnier; const b = $("piobadge"); if (b) { b.hidden = !j.pionnier; if (j.pionnier) b.textContent = "🏅 Pionnier" + (j.rang ? " n° " + j.rang : " (démo)"); } };
+    const apply = j => { const was = G && G.pionnier; PIO = j; if (G) G.pionnier = !!j.pionnier;
+      // la réponse du serveur arrive après l'arrivée à la maison : on ouvre alors l'intérieur (sinon il restait dehors, dans la cour)
+      if (G && G.pionnier && !was && G.auto && G.auto.phase === "home" && G.auto.mode !== "prison" && !G.room) setTimeout(enterHome, 50);
+      if (G && !j.pionnier && !j.demo && !pioHint) { pioHint = true; setTimeout(() => msg("🏠 L'intérieur des maisons est réservé aux 100 premiers inscrits (🏅 Pionniers). " + (j.noTok ? "Connecte-toi à ton compte pour entrer chez toi." : "Ton personnage reste dans la cour."), 7), 6000); } const b = $("piobadge"); if (b) { b.hidden = !j.pionnier; if (j.pionnier) b.textContent = "🏅 Pionnier" + (j.rang ? " n° " + j.rang : " (démo)"); } };
     if (PIO) return apply(PIO);
     const API = (window.TWO_LIFE_API || "").replace(/\/$/, ""); let tok = null; try { tok = JSON.parse(localStorage.getItem("twolife_token")); } catch (e) { }
     if (!API) return apply({ pionnier: true, demo: true });
-    if (!tok) return apply({ pionnier: false });
+    if (!tok) return apply({ pionnier: false, noTok: true });
     fetch(API + "/api/pionnier", { headers: { Authorization: "Bearer " + tok } }).then(r => r.ok ? r.json() : { pionnier: false }).then(apply).catch(() => apply({ pionnier: false }));
   }
   function setPause(v) { if (!G || G.over) return; G.paused = v; show(v ? "pause" : null); v ? Audio.suspend() : Audio.resume(); }
