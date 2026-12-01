@@ -976,12 +976,17 @@
 
   // ------------------------------------------------------------ Piétons (instanciés : 1 appel de dessin par partie du corps)
   const PEDMAX = 96;
-  const SKIN = ["#3b2219", "#4a2c1f", "#5a3826", "#6b4430", "#2f1b14", "#7a4e36"];
+  const SKIN = ["#5a3826", "#6b4430", "#7a4e36", "#8a5c40", "#4a2c1f", "#9a6a4c"];   // un peu plus clairs (v94)
   const WAX = ["#e8a317", "#1f7a8c", "#c0392b", "#8e44ad", "#16a085", "#d35400", "#2c3e50", "#f1c40f"];
   const SHIRT = ["#f4f4f2", "#1e3a8a", "#b91c1c", "#0f766e", "#f59e0b", "#374151", "#7c3aed", "#e11d48"];
   const PANTS = ["#1f2937", "#3f3f46", "#1e3a5f", "#4b3621", "#d6d3d1"];
+  // tenues de ville coordonnées (haut, bas, chaussures) : couleurs qui vont ensemble, comme en vrai à Kinshasa
+  const OUTFIT_M = [["#f4f1ea", "#1e3a5f", "#f5f5f5"], ["#1e3a8a", "#d6c7a1", "#5b3a1e"], ["#0f172a", "#e7e2d6", "#f5f5f5"], ["#7a1f2b", "#1f2937", "#111"],
+    ["#e9d8a6", "#3b2a1e", "#3b2a1e"], ["#14532d", "#d6d3d1", "#f5f5f5"], ["#f8fafc", "#3f3f46", "#111"], ["#c2410c", "#1e293b", "#f5f5f5"], ["#334155", "#c8b68e", "#5b3a1e"], ["#111827", "#111827", "#e5e7eb"]];
+  const OUTFIT_F = [["#f8f1e7", "#1e3a5f", "#c9a227"], ["#be123c", "#111827", "#111"], ["#fde68a", "#f8fafc", "#f5f5f5"], ["#0f766e", "#e7e2d6", "#5b3a1e"],
+    ["#1f2937", "#c2410c", "#111"], ["#f5d0e1", "#334155", "#f5f5f5"], ["#ffffff", "#7c2d12", "#c9a227"], ["#6d28d9", "#1f2937", "#111"]];
   // tenue de ville (centre-ville) : costumes et tailleurs sombres, cravates
-  const SUIT = ["#111a33", "#1b1d22", "#0d0e11", "#16264a", "#3b2a1e", "#262a31", "#b9a582"];
+  const SUIT = ["#111a33", "#1b1d22", "#0d0e11", "#16264a", "#3b2a1e", "#262a31", "#b9a582", "#4b4f56", "#5a5e66"];
   const BAGC = new THREE.Color("#140d08").convertSRGBToLinear();
   const TIE = ["#8b1e2d", "#1e3a8a", "#b8860b", "#0f5132", "#5b2a86", "#c0392b"];
   const waxTex = canvasTex(64, 64, (c, w, h) => { c.fillStyle = "#fff"; c.fillRect(0, 0, w, h); c.fillStyle = "rgba(0,0,0,.35)"; for (let y = 0; y < h; y += 16) for (let x = (y / 16 % 2) * 8; x < w; x += 16) { c.beginPath(); c.arc(x, y, 5, 0, 6.3); c.fill(); } c.strokeStyle = "rgba(255,255,255,.6)"; c.lineWidth = 2; for (let y = 8; y < h; y += 16) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); } }, true);
@@ -1088,6 +1093,11 @@
       wrap: woman && rd() < .55 ? new THREE.Color(WAX[(rd() * WAX.length) | 0]) : null,
       sleeve: rd() < .5, h: tall, shoe: new THREE.Color(["#111", "#f5f5f5", "#5b3a1e", "#1d4ed8"][(rd() * 4) | 0]),
     };
+    // v94 : la moitié des passants (hors joueur, personnel, femmes en wax) porte une tenue de ville coordonnée
+    if (!q.player && !q.staff && rd() < .6) {
+      const O = woman ? OUTFIT_F : OUTFIT_M, o = O[(rd() * O.length) | 0];
+      if (!woman || !q.lookC.wrap) { q.lookC.top.set(o[0]); q.lookC.low.set(o[1]); q.lookC.shoe.set(o[2]); q.lookC.sleeve = rd() < .6; }
+    }
     // mêmes couleurs en espace linéaire pour les silhouettes simplifiées (sinon la peau sort beige à l'écran)
     const L = q.lookC, lin = c => c && c.clone().convertSRGBToLinear();
     L.fb = { skin: lin(L.skin), top: lin(L.top), low: lin(L.low), wrap: lin(L.wrap), shoe: lin(L.shoe) };
@@ -1152,7 +1162,7 @@
       // v92 : cartes du glb (pores, rides, sourcils / zone T et lèvres brillantes) ; sinon relief procédural
       if (m.normalMap) { P.normalMap = m.normalMap; P.normalScale.copy(m.normalScale); P.roughnessMap = m.roughnessMap; P.roughness = 1; }
       else { P.roughness = .5; P.normalMap = SKIN_BUMP; P.normalScale.set(.12, .12); }
-      P.clearcoat = .06; P.clearcoatRoughness = .5; P.envMapIntensity = .5; P.sheen = new THREE.Color(.16, .1, .08);
+      P.clearcoat = .06; P.clearcoatRoughness = .5; P.envMapIntensity = .5; P.sheen = new THREE.Color(.1, .085, .075);
     }
     else if (name === "shirt" || name === "pants" || name === "wax") { P.roughness = name === "pants" ? .78 : .85; P.normalMap = WEAVE; P.normalScale.set(.35, .35); P.sheen = new THREE.Color(.12, .12, .12); P.envMapIntensity = .35; }
     else if (name === "shoes") { P.roughness = .32; P.clearcoat = .5; P.clearcoatRoughness = .25; P.envMapIntensity = .9; }

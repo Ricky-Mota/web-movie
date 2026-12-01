@@ -27,16 +27,16 @@ np.random.seed(7)
 # ---------------------------------------------------------------- personnages
 # g: 1 homme / 0 femme ; mus, wt, h : 0..1 (0.5 = moyen) ; tone : facteur sur la peau
 VARIANTS = [
-    dict(id="m1", g=1.0, mus=.62, wt=.42, h=.62, tone=1.00, top="tee", bottom="pants", hair="short"),
-    dict(id="m2", g=1.0, mus=.50, wt=.78, h=.48, tone=.80, top="shirt", bottom="pants", hair="afro"),
-    dict(id="m3", g=.95, mus=.80, wt=.38, h=.72, tone=.68, top="tank", bottom="shorts", hair="bald"),
+    dict(id="m1", g=1.0, mus=.62, wt=.42, h=.62, tone=1.00, top="tee", bottom="pants", hair="fade"),
+    dict(id="m2", g=1.0, mus=.50, wt=.78, h=.48, tone=.80, top="shirt", bottom="pants", hair="fade"),
+    dict(id="m3", g=.95, mus=.80, wt=.38, h=.72, tone=.76, top="tank", bottom="shorts", hair="bald"),
     dict(id="m4", g=1.0, mus=.55, wt=.55, h=.55, tone=.88, top="long", bottom="pants", hair="fade"),
-    dict(id="f1", g=0.0, mus=.45, wt=.55, h=.45, tone=.90, top="tee", bottom="pagne", hair="wrap"),
-    dict(id="f2", g=0.0, mus=.40, wt=.80, h=.40, tone=.75, top="long", bottom="pagne", hair="wrap"),
+    dict(id="f1", g=0.0, mus=.45, wt=.55, h=.45, tone=.90, top="tee", bottom="pagne", hair="bun"),
+    dict(id="f2", g=0.0, mus=.40, wt=.80, h=.40, tone=.82, top="long", bottom="pagne", hair="wrap"),
     dict(id="f3", g=.02, mus=.50, wt=.45, h=.60, tone=1.00, top="tank", bottom="pants", hair="braids"),
     # âges de la vie (2 Life) : bébé, enfants, adolescents, seniors
     dict(id="bb", g=.5, mus=.5, wt=.6, h=.5, tone=.92, top="tee", bottom="shorts", hair="short", age={"baby": 1.0}, shoes=False),
-    dict(id="cm", g=1.0, mus=.5, wt=.5, h=.5, tone=.85, top="tee", bottom="shorts", hair="short", age={"baby": .3, "child": .7}),
+    dict(id="cm", g=1.0, mus=.5, wt=.5, h=.5, tone=.85, top="tee", bottom="shorts", hair="fade", age={"baby": .3, "child": .7}),
     dict(id="cf", g=0.0, mus=.5, wt=.5, h=.5, tone=.95, top="tee", bottom="pagne", hair="braids", age={"baby": .3, "child": .7}),
     dict(id="tm", g=1.0, mus=.55, wt=.45, h=.55, tone=.80, top="tee", bottom="pants", hair="fade", age={"child": .4, "young": .6}),
     dict(id="tf", g=0.0, mus=.5, wt=.45, h=.5, tone=1.00, top="tank", bottom="pants", hair="afro", age={"child": .4, "young": .6}),
@@ -468,34 +468,34 @@ def skin_maps(maps, J, crop=None):
     hx = abs(eyeL[0] - eyeR[0]) / 2
 
     # ---- couleur
-    base = np.array(srgb("#8f6650")[:3])
+    base = np.array(srgb("#9f7c68")[:3])  # teint un peu plus clair (souhait 01/12)
     col = np.ones((H, W, 3)) * base
-    mott = vnoise(pos, 22) * .07 + vnoise(pos, 70, 3.1) * .05 * oc(.014) + vnoise(pos, 260, 7.7) * .035 * oc(.004)
+    mott = vnoise(pos, 22) * .05 + vnoise(pos, 70, 3.1) * .03 * oc(.014) + vnoise(pos, 260, 7.7) * .02 * oc(.004)
     col *= (1 + mott)[..., None]
     # taches de mélanine fines (visage)
     spots = np.clip(vnoise(pos, 420, 1.3) - .55, 0, 1) * 2.2 * oc(.0024)
-    col *= (1 - .18 * spots)[..., None]
+    col *= (1 - .08 * spots)[..., None]
     # cernes, contour des lèvres plus sombre, haut du front, mâchoire
     peri = sum(gauss(e[0], e[2] - .009, .026, .016) for e in (eyeL, eyeR))
-    col *= (1 - .2 * peri * front)[..., None]
+    col *= (1 - .12 * peri * front)[..., None]
     oral = gauss(M[0], M[2], .03, .024) * (1 - lipsM)
     col *= (1 - .1 * oral * front)[..., None]
     col *= (1 - .1 * smooth(.04, .085, rel[..., 2]) * smooth(.02, .2, front))[..., None]
     # rougeur légère : joues, nez, oreilles
     red = both(hx + .012, E[2] - .03, .02, .018) * .6 + gauss(E[0], E[2] - .035, .009, .02) * .5
-    col = col * (1 - red[..., None] * .35) + col * np.array([1.1, .9, .84]) * red[..., None] * .35
+    col = col * (1 - red[..., None] * .2) + col * np.array([1.08, .93, .88]) * red[..., None] * .2
     # pommettes, arête du nez, front : un peu plus clairs (lumière captée)
     hi = both(hx + .006, E[2] - .02, .016, .012) * .7 + gauss(E[0], E[2] - .02, .005, .03) + gauss(E[0], E[2] + .045, .03, .02) * .6
     hi *= front
-    col *= (1 + .07 * hi)[..., None]
+    col *= (1 + .1 * hi)[..., None]
     # lèvres : lèvre supérieure plus foncée, inférieure plus claire et rosée, commissure marquée
     up = smooth(M[2] - .002, M[2] + .002, pos[..., 2])
-    lipc = np.array(srgb("#55302a")[:3]) * up[..., None] + np.array(srgb("#8e5852")[:3]) * (1 - up[..., None])
+    lipc = np.array(srgb("#6e463e")[:3]) * up[..., None] + np.array(srgb("#9c665d")[:3]) * (1 - up[..., None])
     lipc = lipc * (1 + .12 * vnoise(pos, 900, 2.2) * oc(.0011))[..., None]
     lm2 = smooth(.06, .45, lipsM)[..., None]
     col = col * (1 - lm2 * .9) + lipc * lm2 * .9
     line = smooth(.0016, .0003, np.abs(pos[..., 2] - M[2] + .0004)) * smooth(.2, .6, lipsM)
-    col *= (1 - .55 * line)[..., None]
+    col *= (1 - .4 * line)[..., None]
     col *= (1 - .22 * smooth(.0, .08, lipsM) * smooth(.3, .1, lipsM))[..., None]   # liseré autour des lèvres
     # paupières : un peu plus sombres, ligne des cils noire au bord de l'oeil (plus marquée en haut)
     col *= (1 - lidM * .22)[..., None]
@@ -750,10 +750,33 @@ def hanging_braids(P, E, HC, HS, mat):
     ob.vertex_groups["head"].add(list(range(len(verts))), 1.0, "REPLACE")
     return ob
 
+def hair_bun(P, HC, HS, mat):
+    """chignon : boule de cheveux lissés à l'arrière du crâne"""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=.042 * HS)
+    me = bpy.data.meshes.new("bun_" + P["id"]); bm.to_mesh(me); bm.free()
+    c0 = HC + np.array([0, .108, .0]) * HS
+    for v in me.vertices:
+        co = np.array(v.co); co[2] *= .85; co[1] *= .9
+        v.co = tuple(co + c0)
+    uv = me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            co = np.array(me.vertices[me.loops[li].vertex_index].co) - c0
+            uv.data[li].uv = (.25 + math.atan2(co[0], co[2]) / (2 * math.pi) * .3, .5 + co[1] / (.1 * HS))
+    me.materials.append(mat)
+    ob = bpy.data.objects.new("braids_bun_" + P["id"], me)
+    bpy.context.collection.objects.link(ob)
+    for b in BONES:
+        ob.vertex_groups.new(name=b)
+    ob.vertex_groups["head"].add(list(range(len(me.vertices))), 1.0, "REPLACE")
+    for p_ in me.polygons: p_.use_smooth = True
+    return ob
+
 def hair_image(style, N=512):
     """texture des cheveux crépus dans l'espace (u, v) de hair_uv : couleur (linéaire) + normale"""
     from PIL import Image
-    rng = np.random.default_rng({"short": 1, "fade": 2, "afro": 3, "braids": 4, "gray": 5}[style])
+    rng = np.random.default_rng({"short": 1, "fade": 2, "afro": 3, "braids": 4, "gray": 5, "bun": 6}[style])
     def field(sz):
         a = rng.random((sz, sz))
         im = Image.fromarray((a * 255).astype(np.uint8)).resize((N, N), Image.BICUBIC)
@@ -773,6 +796,13 @@ def hair_image(style, N=512):
     t = np.clip(coil * (.55 + .6 * sheen), 0, 1) ** 1.6
     col = base * (1 - t[..., None]) + hi * t[..., None]
     h = coil * .6
+    if style == "bun":
+        # cheveux lissés : mèches fines parallèles (avant -> arrière), reflet satiné
+        st_ = field(N // 2)
+        lines = .5 + .5 * np.sin(v * 2 * math.pi * 90 + st_ * 4)
+        h = lines * .18 + coil * .05
+        t = np.clip(.25 + .35 * lines * sheen + .3 * sheen, 0, 1) ** 2
+        col = base * (1 - t[..., None]) + hi * 1.3 * t[..., None]
     if style == "braids":
         w = v * HAIR_NR
         f = w - np.floor(w) - .5
@@ -892,14 +922,14 @@ def build_variant(P, mats):
     if P["hair"] != "bald":
         E = (EYEC["l"] + EYEC["r"]) / 2
         st = P["hair"]
-        crop = st in ("short", "fade", "afro", "braids")          # coupes posées sur le crâne (sans la nuque)
+        crop = st in ("short", "fade", "afro", "braids", "bun")          # coupes posées sur le crâne (sans la nuque)
         hd = WM[:, BI["head"]] + WM[:, BI["neck_01"]] * (not crop)
         HS = max(.6, min(1.0, (B[:, 2].max() - E[2]) / .115))   # tête plus petite chez l'enfant
         rel = (B - E) / HS
         y = rel[:, 1]  # <0 = devant
         if st in ("short", "fade"):
             line = np.interp(y, [-.12, -.07, 0, .05, .12], [.074, .066, .042, -.02, -.07])  # front dégagé au-dessus des sourcils
-        elif st == "braids":
+        elif st in ("braids", "bun"):
             line = np.interp(y, [-.12, -.07, 0, .05, .12], [.07, .062, .036, -.025, -.075])
         else:
             line = np.interp(y, [-.12, -.07, 0, .05, .12], [.066, .058, .03, -.03, -.085])
@@ -922,9 +952,11 @@ def build_variant(P, mats):
             inflate(ob, lambda c, n: (-.004 + .011 * m) * HS)
         elif st == "fade":
             # dégradé : volume dessus, presque ras sur les côtés et la nuque
-            inflate(ob, lambda c, n: HS * (-.004 + m * (.0035 + .011 * smooth(E[2] + .035 * HS, E[2] + .085 * HS, c[:, 2]) * smooth(.075, .04, np.abs(c[:, 0] - E[0]) / HS))))
+            inflate(ob, lambda c, n: HS * (-.004 + m * (.0078 + .009 * smooth(E[2] + .035 * HS, E[2] + .085 * HS, c[:, 2]) * smooth(.075, .04, np.abs(c[:, 0] - E[0]) / HS))))
         elif st == "braids":
             inflate(ob, lambda c, n: (-.004 + .0075 * m) * HS)   # nattes collées au crâne
+        elif st == "bun":
+            inflate(ob, lambda c, n: (-.004 + .0068 * m) * HS)   # cheveux lissés tirés en arrière
         elif st == "afro":
             def afro(c, n):
                 d = c - HC
@@ -956,6 +988,8 @@ def build_variant(P, mats):
             hair_uv(ob, HC)
         if st == "braids":
             objs.append(hanging_braids(P, E, HC, HS, mats[mk]))
+        if st == "bun":
+            objs.append(hair_bun(P, HC, HS, mats[mk]))
         objs.append(ob)
     return B, J, body, eyes, objs
 
@@ -1102,6 +1136,7 @@ def main():
         "hair_afro": hair_material("hair_afro", "afro", .7),
         "hair_braids": hair_material("hair_braids", "braids", .45),
         "hairgray": hair_material("hairgray", "gray", .6),
+        "hair_bun": hair_material("hair_bun", "bun", .38),
         "wax": material("wax", [1, 1, 1, 1], .8, wax),
     }
     skin_img = None
