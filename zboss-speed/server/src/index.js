@@ -12,7 +12,7 @@ import {
   BUDGET_POSTS, LIFESTYLES, LIFESTYLE_MIN_AGE, lifestyleCost, lifestyleFor, lifestyleStep, lifeExpectancy, OLD_AGE_HEALTH, tenueBlocks, livingView, CHILD_REAL_DAYS,
   LAWS, VAT_LIMITS, cannotSetVat, BUDGET_LINES, cleanBudget, budgetText, PARLIAMENT, PARLIAMENT_SEATS, cannotProposeLaw, LAW_TYPES, cleanLaw, lawText, lawTitle, cannotVoteBill, billOutcome, attendance, dechuText,
   CELEB_DOMAINS, celebStory, celebFromMoves, celebClean, pickCelebrities, protestChance, protestText, PROTEST_REP,
-  OFFERING, offeringTax, pioneerView, titheOf, cannotGiveOffering, offeringReceipt, celebLive, celebEvent, CELEB_VISITS_PER_DAY,
+  OFFERING, offeringTax, pioneerView, INVITE, cannotInvite, titheOf, cannotGiveOffering, offeringReceipt, celebLive, celebEvent, CELEB_VISITS_PER_DAY,
   CAMPAIGN_MAX_DAYS, ambassadorFee, cannotHireAmbassador, LEAGUE_NAME, NPC_CLUBS, CLUB_MIN_AGE, CLUB_MAX_AGE, MATCH_GATE, clubStrength, playMatch, pairClubs, standings, seasonKey, scorersText, cannotRecruit, CLUB_CONTRACT_DAYS, cannotAddLogo, LOGOS_MAX_SHOWN,
   thoughtFacts, thoughtFallback, thoughtPrompt, cleanThought, THOUGHT_MODEL,
   TRAFFIC_TICKETS, trafficTicket, permitStatus, CLOCK, prelaunchBlocked, ownVehicle, opportunities, BIKE_ENERGY,
@@ -1318,7 +1318,12 @@ const worker = {
       if (url.pathname === "/api/pionnier" && req.method === "GET") {
         const r = await db.prepare(`SELECT COUNT(*) AS n FROM comptes WHERE cree_le < ? OR (cree_le = ? AND id <= ?)`).bind(compte.cree_le, compte.cree_le, compte.id).first();
         const t = await db.prepare(`SELECT COUNT(*) AS n FROM comptes`).first();
-        return json(h, 200, pioneerView(r.n, t.n));
+        const pv = pioneerView(r.n, t.n);
+        if (!pv.pionnier && compte.vie_id) {   // invité par un pionnier : il entre dans les intérieurs jusqu'à la fin de l'invitation
+          const inv = await db.prepare(`SELECT i.expire, p.prenom, p.nom FROM invitations i JOIN personnages p ON p.id = i.hote_id WHERE i.invite_id = ? AND i.expire > ? ORDER BY i.expire DESC LIMIT 1`).bind(compte.vie_id, now).first();
+          if (inv) pv.invite = { hote: `${inv.prenom} ${inv.nom.charAt(0)}.`, jusqu: inv.expire };
+        }
+        return json(h, 200, pv);
       }
 
       // ---- administration (e-mails listés dans ADMIN_EMAILS)
@@ -1608,7 +1613,24 @@ const worker = {
           FROM personnages p JOIN comptes c ON c.vie_id = p.id WHERE p.mort_le IS NULL AND p.id != ?
           ORDER BY (p.quartier = ?) DESC, p.ne_le DESC LIMIT 40`).bind(p.id, p.quartier || "").all();
         const total = await db.prepare(`SELECT COUNT(*) AS n FROM personnages p JOIN comptes c ON c.vie_id = p.id WHERE p.mort_le IS NULL`).first();
-        return json(h, 200, { quartier: p.quartier, joueurs: total.n, voisins: results.map(n => neighborView({ ...n, memeCommune: n.quartier === p.quartier }, now)) });
+        const moi = await db.prepare(`SELECT COUNT(*) AS n FROM comptes WHERE cree_le < ? OR (cree_le = ? AND id <= ?)`).bind(compte.cree_le, compte.cree_le, compte.id).first();
+        return json(h, 200, { quartier: p.quartier, joueurs: total.n, moiPionnier: pioneerView(moi.n).pionnier, voisins: results.map(n => neighborView({ ...n, memeCommune: n.quartier === p.quartier }, now)) });
+      }
+      if (url.pathname === "/api/inviter" && req.method === "POST") {
+        const to = await db.prepare(`SELECT p.id, p.prenom, p.compte_id, c.cree_le, c.id AS cid FROM personnages p JOIN comptes c ON c.vie_id = p.id WHERE p.id = ? AND p.mort_le IS NULL`).bind(String(body.vers || "")).first();
+        if (!to) return fail(h, 404, "Ce joueur n'est plus dans la ville.");
+        const rang = async (cree, id) => (await db.prepare(`SELECT COUNT(*) AS n FROM comptes WHERE cree_le < ? OR (cree_le = ? AND id <= ?)`).bind(cree, cree, id).first()).n;
+        const sent = await db.prepare(`SELECT COUNT(*) AS n FROM invitations WHERE hote_id = ? AND le > ?`).bind(p.id, now - 864e5).first();
+        const no = cannotInvite({ pionnier: pioneerView(await rang(compte.cree_le, compte.id)).pionnier, self: to.id === p.id, parJour: sent.n, invitePionnier: pioneerView(await rang(to.cree_le, to.cid)).pionnier });
+        if (no) return fail(h, 409, no);
+        const fin = now + INVITE.heures * 36e5;
+        await db.batch([
+          db.prepare(`INSERT INTO invitations (id, hote_id, invite_id, le, expire) VALUES (?, ?, ?, ?, ?)`).bind(uid(), p.id, to.id, now, fin),
+          db.prepare(`INSERT INTO mouvements (id, personnage_id, icone, texte, par_consigne, le) VALUES (?, ?, '🏠', ?, 0, ?)`).bind(uid(), p.id, `Tu as invité ${to.prenom} chez toi pour ${INVITE.heures} h.`, now),
+          db.prepare(`INSERT INTO mouvements (id, personnage_id, icone, texte, par_consigne, le) VALUES (?, ?, '🏠', ?, 0, ?)`).bind(uid(), to.id, `${p.prenom} ${p.nom.charAt(0)}. t'invite chez ${p.sexe === "F" ? "elle" : "lui"} : tu peux entrer dans les maisons et les lieux en 3D pendant ${INVITE.heures} h.`, now),
+        ]);
+        try { await notify(env, db, to.compte_id, { titre: `Naître à Kinshasa · invitation de ${p.prenom}`, texte: `${p.prenom} t'invite chez ${p.sexe === "F" ? "elle" : "lui"}. Tu peux entrer dans les intérieurs pendant ${INVITE.heures} h.`, url: "jouer.html" }); } catch (e) { console.error(e); }
+        return json(h, 200, { ...view(compte, await loadCharacter(db, p.id), now), inviteA: to.prenom });
       }
       if (url.pathname === "/api/mot" && req.method === "POST") {
         const to = await db.prepare(`SELECT p.id, p.prenom, p.compte_id FROM personnages p JOIN comptes c ON c.vie_id = p.id WHERE p.id = ? AND p.mort_le IS NULL`).bind(String(body.vers || "")).first();

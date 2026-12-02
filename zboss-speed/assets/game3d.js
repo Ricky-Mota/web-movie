@@ -1031,6 +1031,10 @@
   const PLAYER_TOP = ["#ff5a1f", "#f4f4f2", "#1e3a8a", "#0f766e", "#b91c1c", "#f59e0b", "#7c3aed", "#14532d"];
   const pedLook = q => {
     if (q.lookC && q.lookDay === LOOK_DAY) return q.lookC;
+    if (q.story === "plamedie-lutumba") { // personnage scénarisé : tenue fixe de sa fiche (wax bleu canard, jupe longue noire unie, baskets blanches)
+      const L = q.lookC = { woman: true, story: true, solidLow: true, skin: new THREE.Color("#7a4e36"), top: new THREE.Color("#0f766e"), low: new THREE.Color("#141416"), wrap: null, sleeve: false, h: 1.0, shoe: new THREE.Color("#f2f2f2") }; q.lookDay = LOOK_DAY;
+      const lin = c => c && c.clone().convertSRGBToLinear(); L.fb = { skin: lin(L.skin), top: lin(L.top), low: lin(L.low), wrap: null, shoe: lin(L.shoe) }; return L;
+    }
     q.lookDay = LOOK_DAY;
     if (q.lookSeed === undefined) q.lookSeed = ((q.look || 0) * 2654435761 + (q.staff ? 99 : 0) + Math.floor((q.x0 || q.x || 0) * 7)) >>> 0;   // fixé une fois : le corps ne change pas quand il se déplace
     let h = q.lookSeed; const r = () => ((h = (h * 1103515245 + 12345) >>> 0) / 4294967296);
@@ -1154,6 +1158,7 @@
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4, gx = h[j * N + (i + 1) % N] - h[j * N + (i + N - 1) % N], gy = h[((j + 1) % N) * N + i] - h[((j + N - 1) % N) * N + i];
       d.data[k] = 128 - gx * 90; d.data[k + 1] = 128 + gy * 90; d.data[k + 2] = 255; d.data[k + 3] = 255; }
     x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(36, 36); return t; })();
+  let DENIM_MAP = null;
   function humPBR(m) {
     const name = (m.name || "").replace(/\..*$/, "");
     if (!m.isMeshStandardMaterial || name === "eye") { if (m.isMeshStandardMaterial) { m.roughness = .08; m.envMapIntensity = 1.2; } return m; }
@@ -1164,8 +1169,21 @@
       else { P.roughness = .5; P.normalMap = SKIN_BUMP; P.normalScale.set(.12, .12); }
       P.clearcoat = .06; P.clearcoatRoughness = .5; P.envMapIntensity = .5; P.sheen = new THREE.Color(.1, .085, .075);
     }
-    else if (name === "shirt" || name === "pants" || name === "wax") { P.roughness = name === "pants" ? .78 : .85; P.normalMap = WEAVE; P.normalScale.set(.35, .35); P.sheen = new THREE.Color(.12, .12, .12); P.envMapIntensity = .35; }
-    else if (name === "shoes") { P.roughness = .32; P.clearcoat = .5; P.clearcoatRoughness = .25; P.envMapIntensity = .9; }
+    else if (name === "shirt" || name === "pants" || name === "wax") {
+      P.roughness = name === "pants" ? .78 : .85; P.normalMap = WEAVE; P.normalScale.set(.35, .35); P.sheen = new THREE.Color(.12, .12, .12); P.envMapIntensity = .35;
+      // v99 : cartes cuites dans le glb (plis, coutures, surpiqûres, col côtelé, poches ; occlusion + rugosité)
+      if (m.normalMap) { P.normalMap = m.normalMap; P.normalScale.copy(m.normalScale); }
+      if (m.roughnessMap) { P.roughnessMap = m.roughnessMap; P.roughness = 1; }
+      if (m.aoMap) { P.aoMap = m.aoMap; P.aoMapIntensity = 1; }
+      if (name === "pants" && P.map) DENIM_MAP = P.map;   // trame de denim (retirée en jeu pour les pantalons de ville unis)
+    }
+    else if (name === "shoes") {
+      P.roughness = .32; P.clearcoat = .5; P.clearcoatRoughness = .25; P.envMapIntensity = .9;
+      // v99 : semelle mate, lacets, surpiqûres (cartes du glb) ; cuir moins « plastique »
+      if (m.normalMap) { P.normalMap = m.normalMap; P.normalScale.copy(m.normalScale); P.clearcoat = .2; P.clearcoatRoughness = .4; P.envMapIntensity = .7; }
+      if (m.roughnessMap) { P.roughnessMap = m.roughnessMap; P.roughness = .85; }
+      if (m.aoMap) { P.aoMap = m.aoMap; P.aoMapIntensity = 1; }
+    }
     else if (/^hair/.test(name)) { P.roughness = .55; P.sheen = new THREE.Color(.25, .22, .2); P.envMapIntensity = .5; if (m.normalMap) { P.normalMap = m.normalMap; P.normalScale.copy(m.normalScale); P.sheen = new THREE.Color(.06, .05, .045); P.roughness = Math.max(.62, m.roughness); P.envMapIntensity = .3; } else { P.normalMap = HAIR_COIL; P.normalScale.set(.9, .9); } }
     return P;
   }
@@ -1180,21 +1198,83 @@
     const face = new THREE.Mesh(new THREE.CylinderGeometry(.017, .017, .008, 20), metal); face.rotation.z = Math.PI / 2; face.position.x = .04; watch.add(face);
     const glass = new THREE.Mesh(new THREE.CircleGeometry(.014, 20), new THREE.MeshPhysicalMaterial({ color: "#0b1d33", roughness: .05, clearcoat: 1, metalness: .2 })); glass.rotation.y = Math.PI / 2; glass.position.x = .0445; watch.add(glass);
     watch.scale.setScalar(si); watch.position.set(0, -.02 * si, 0); B.hand_l.add(watch);
-    // sac à dos en tissu technique, bretelles et fermeture
-    const pack = new THREE.Group(), sp = inv(B.spine_03), cloth = new THREE.MeshPhysicalMaterial({ color: "#1d2b3a", roughness: .7, sheen: new THREE.Color(.1, .1, .12), normalMap: WEAVE, normalScale: new THREE.Vector2(.4, .4) });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(.3, .38, .14), cloth); pack.add(body);
-    const pocket = new THREE.Mesh(new THREE.BoxGeometry(.22, .14, .05), new THREE.MeshPhysicalMaterial({ color: "#e8a317", roughness: .6 })); pocket.position.set(0, -.08, -.08); pack.add(pocket);
-    const zip = new THREE.Mesh(new THREE.BoxGeometry(.24, .008, .01), metal); zip.position.set(0, .12, -.072); pack.add(zip);
-    [-1, 1].forEach(k => { const st = new THREE.Mesh(new THREE.BoxGeometry(.04, .42, .02), new THREE.MeshStandardMaterial({ color: "#101820", roughness: .8 })); st.position.set(k * .09, .02, .16); pack.add(st); });
+    // sac à dos (v99) : même sac gris à poche avant jaune, mais en volume : coins arrondis, face rembourrée,
+    // passepoil, fermetures éclair avec tirettes, poignée, bretelles matelassées qui passent sur les épaules
+    const pack = new THREE.Group(), cloth = new THREE.MeshPhysicalMaterial({ color: "#1d2b3a", roughness: .7, sheen: new THREE.Color(.1, .1, .12), normalMap: WEAVE, normalScale: new THREE.Vector2(.4, .4) });
+    const trim = new THREE.MeshStandardMaterial({ color: "#101820", roughness: .8 }), yel = new THREE.MeshPhysicalMaterial({ color: "#e8a317", roughness: .6, sheen: new THREE.Color(.12, .1, .05), normalMap: WEAVE, normalScale: new THREE.Vector2(.3, .3) });
+    const PW = .3, PH = .38, PD = .12, PUFF = .03;
+    // point de la surface d'une boîte -> sac arrondi (rayon r), haut rétréci, face extérieure (-z) bombée
+    const packPt = (x, y, z, r, w, hh, d, puff, out) => {
+      const ix = Math.max(-w / 2 + r, Math.min(w / 2 - r, x)), iy = Math.max(-hh / 2 + r, Math.min(hh / 2 - r, y)), iz = Math.max(-d / 2 + r, Math.min(d / 2 - r, z));
+      let nx = x - ix, ny = y - iy, nz = z - iz; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      let px = ix + nx * r, py = iy + ny * r, pz = iz + nz * r;
+      const ty = Math.max(0, (py - (hh / 2 - .12)) / .12); px *= 1 - .22 * ty * ty;                    // haut arrondi en dôme
+      const u = Math.max(0, 1 - (px / (w / 2)) ** 2) * Math.max(0, 1 - (py / (hh / 2)) ** 2);
+      if (pz < 0) pz -= puff * u * Math.min(1, -pz / (d / 2));                                          // rembourrage
+      if (out) out.set(nx, ny, nz);
+      return [px, py, pz];
+    };
+    const softBox = (w, hh, d, r, puff, sx, sy, sz) => {
+      const g = new THREE.BoxGeometry(w, hh, d, sx, sy, sz), p = g.attributes.position, n = g.attributes.normal, nv = new THREE.Vector3();
+      for (let k = 0; k < p.count; k++) { const q = packPt(p.getX(k), p.getY(k), p.getZ(k), r, w, hh, d, puff, nv); p.setXYZ(k, q[0], q[1], q[2]); n.setXYZ(k, nv.x, nv.y, nv.z); }
+      return g;
+    };
+    const ribbon = (pts, w, th, n, closed) => {   // bande souple (section elliptique) le long d'une courbe
+      const c = new THREE.CatmullRomCurve3(pts, !!closed), M = 8, pos = [], idx = [], side0 = new THREE.Vector3(1, 0, 0), T = new THREE.Vector3(), S = new THREE.Vector3(), N = new THREE.Vector3(), P = new THREE.Vector3();
+      for (let i = 0; i <= n; i++) {
+        c.getPointAt(i / n, P); c.getTangentAt(i / n, T);
+        S.copy(side0).addScaledVector(T, -side0.dot(T)).normalize(); N.crossVectors(T, S).normalize();
+        for (let j = 0; j < M; j++) { const a = j / M * Math.PI * 2; pos.push(P.x + S.x * Math.cos(a) * w / 2 + N.x * Math.sin(a) * th / 2, P.y + S.y * Math.cos(a) * w / 2 + N.y * Math.sin(a) * th / 2, P.z + S.z * Math.cos(a) * w / 2 + N.z * Math.sin(a) * th / 2); }
+      }
+      for (let i = 0; i < n; i++) for (let j = 0; j < M; j++) { const a = i * M + j, b = i * M + (j + 1) % M; idx.push(a, a + M, b, b, a + M, b + M); }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+    };
+    const onPack = (x, y, z, off) => { const nv = new THREE.Vector3(), q = packPt(x, y, z, .045, PW, PH, PD, PUFF, nv); return new THREE.Vector3(q[0], q[1], q[2]).addScaledVector(nv, off); };
+    const body = new THREE.Mesh(softBox(PW, PH, PD, .045, PUFF, 8, 10, 4), cloth); pack.add(body);
+    // passepoil sombre le long de l'arête côté dos, fermeture éclair principale sur l'arête extérieure du haut
+    const rim = []; for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; rim.push(onPack(Math.cos(a) * PW, Math.sin(a) * PH, PD / 2 - .014, .002)); }
+    pack.add(new THREE.Mesh(ribbon(rim, .008, .008, 96, true), trim));
+    const zp = []; for (let i = 0; i <= 24; i++) { const a = Math.PI * i / 24; zp.push(onPack(-Math.cos(a) * PW * .75, -PH * .12 + (PH * .9) * Math.sin(a), -PD / 2 + .014, .003)); }
+    pack.add(new THREE.Mesh(ribbon(zp, .016, .006, 48), trim));
+    const pull = (p0, rot) => { const g = new THREE.Group(); const sl = new THREE.Mesh(new THREE.BoxGeometry(.016, .01, .012), metal); g.add(sl);
+      const tab = new THREE.Mesh(new THREE.BoxGeometry(.01, .034, .004), trim); tab.position.set(0, -.02, -.006); tab.rotation.x = .25; g.add(tab); g.position.copy(p0); g.rotation.z = rot; return g; };
+    pack.add(pull(zp[16], -.6)); pack.add(pull(zp[19], -.9));
+    // poche avant jaune (arrondie et bombée) avec sa fermeture et sa tirette
+    const pk = new THREE.Mesh(softBox(.22, .15, .04, .022, .012, 6, 5, 2), yel), pkZ = -(PD / 2 + PUFF * .78) + .006;
+    pk.position.set(0, -.08, pkZ); pack.add(pk);
+    const pz = []; for (let i = 0; i <= 12; i++) { const x = -.085 + .17 * i / 12; pz.push(new THREE.Vector3(x, -.08 + .055 - Math.abs(x) * .05, pkZ - .022 - .012 * (1 - (x / .11) ** 2))); }
+    pack.add(new THREE.Mesh(ribbon(pz, .012, .005, 24), trim)); pack.add(pull(pz[9].clone().add(new THREE.Vector3(0, 0, -.004)), 0));
+    // poignée sur le dessus
+    const hd = []; for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; hd.push(new THREE.Vector3(-Math.cos(a) * .045, PH / 2 + .002 + Math.sin(a) * .035, .0)); }
+    pack.add(new THREE.Mesh(ribbon(hd, .022, .008, 20), trim));
+    // bretelles matelassées : du haut du sac, par-dessus l'épaule, jusque sur la poitrine (avec boucle de réglage)
+    [-1, 1].forEach(k => {
+      const P = [[.03, .12], [.035, .21], [.045, .31], [.07, .37], [.115, .415], [.175, .418], [.235, .368], [.285, .295], [.328, .21], [.335, .11], [.328, .05]]
+        .map(([z, y], i) => new THREE.Vector3(k * (.078 + i * .0035), y, z));
+      pack.add(new THREE.Mesh(ribbon(P, .05, .014, 48), trim));
+      const bk = new THREE.Mesh(new THREE.BoxGeometry(.04, .012, .008), metal); bk.position.set(k * .113, .13, .347); bk.rotation.x = -.1; pack.add(bk);
+      const web = [new THREE.Vector3(k * .113, .13, .345), new THREE.Vector3(k * .115, .07, .342), new THREE.Vector3(k * .118, .02, .33)];
+      pack.add(new THREE.Mesh(ribbon(web, .028, .004, 8), trim));
+    });
     pack.traverse(o => { if (o.isMesh) o.castShadow = !MOBILE; });
-    h.packG = pack; scene.add(pack);
+    h.packG = pack;
+    // le sac est accroché à l'os spine_03 (il suit l'inclinaison et la rotation du buste) ; repère pris dans la pose de repos du modèle
+    // (os du gabarit, jamais animé), contre le dos, 3 cm sous l'os et 12,5 cm derrière (mesuré sur le modèle m1)
+    { const tb = [], cb = []; if (HUM.tpl[h.v]) HUM.tpl[h.v].traverse(o => { if (o.isBone) tb.push(o); }); h.obj.traverse(o => { if (o.isBone) cb.push(o); });
+      const saved = cb.map(o => [o.position.clone(), o.quaternion.clone(), o.scale.clone()]), rest = tb.length === cb.length;
+      if (rest) { cb.forEach((o, i) => { o.position.copy(tb[i].position); o.quaternion.copy(tb[i].quaternion); o.scale.copy(tb[i].scale); }); h.obj.updateMatrixWorld(true); }
+      // os -> repère du personnage, en composant les matrices locales (indépendant de la position dans le monde)
+      const s3 = B.spine_03, S3 = new THREE.Matrix4(); for (let o = s3; o && o !== h.obj; o = o.parent) { o.updateMatrix(); S3.premultiply(o.matrix); }
+      const pl = new THREE.Vector3().setFromMatrixPosition(S3).add(new THREE.Vector3(0, -.03, -.125));
+      h.packA = true; pack.matrixAutoUpdate = false; pack.matrix.copy(S3.clone().invert().multiply(new THREE.Matrix4().makeTranslation(pl.x, pl.y, pl.z))); s3.add(pack);
+      if (rest) { cb.forEach((o, i) => { o.position.copy(saved[i][0]); o.quaternion.copy(saved[i][1]); o.scale.copy(saved[i][2]); }); h.obj.updateMatrixWorld(true); } }
     // smartphone (verre et cadre métal) dans la main droite à l'arrêt
     const ph = new THREE.Group(); ph.add(new THREE.Mesh(new THREE.BoxGeometry(.075, .155, .009), new THREE.MeshStandardMaterial({ color: "#2a2d33", metalness: .9, roughness: .3 })));
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(.068, .146), new THREE.MeshBasicMaterial({ color: "#7fb6ff" })); scr.position.z = .0051; ph.add(scr);
     h.phone = ph; scene.add(ph);
     h.kit = [watch, pack, ph];
   }
-  function dropKit(h) { if (!h.kit) return; h.kit.forEach(o => { if (o.parent) o.parent.remove(o); }); h.kit = null; h.packG = h.phone = null; }
+  function dropKit(h) { if (!h.kit) return; h.kit.forEach(o => { if (o.parent) o.parent.remove(o); }); h.kit = null; h.packG = h.phone = h.packA = null; }
   // regard et respiration : la tête suit ce qui est intéressant à côté (un passant, le joueur), le buste respire
   const lkQ = new THREE.Quaternion(), lkQ2 = new THREE.Quaternion(), lkUp = new THREE.Vector3(0, 1, 0), lkV = new THREE.Vector3();
   function turnBone(b, yaw) {
@@ -1303,6 +1383,8 @@
     });
   }
   const humTmp = new THREE.Color(), WHITE = new THREE.Color("#ffffff"), humV1 = new THREE.Vector3(), humV2 = new THREE.Vector3();
+  // v99 : la trame de denim assombrit en moyenne (carte multipliée) : on compense pour garder la teinte choisie
+  const DENIM_GAIN = 1.3, WOOL_SHEEN = new THREE.Color(.05, .05, .06), COTTON_SHEEN = new THREE.Color(.12, .12, .12);
   let TIE_Z = .1; window.__setTieZ = v => { TIE_Z = v; }; window.__pedLook = q => pedLook(q);   // avancée de la cravate devant la colonne (réglée sur le modèle)
   // place les personnages animés ; renvoie l'ensemble des piétons pris en charge
   function updateHumans(list, camX, camZ, dt) {
@@ -1317,17 +1399,23 @@
       const L = pedLook(q);
       if (!h) {
         const hash = ((q.look || 0) * 2654435761 + Math.floor((q.x0 || q.x) * 7)) >>> 0;
-        const v = q.player ? "m1" : q.kit ? (hash % 2 ? "m3" : "m1") : L.cop ? (L.woman ? "f2" : (hash % 2 ? "m2" : "m4")) : q.lookBiz ? (L.woman ? "f2" : (hash % 3 ? "m4" : "m2")) : L.woman ? WOMEN[hash % WOMEN.length] : MEN[hash % MEN.length];
+        const v = q.storyV && HUM.tpl[q.storyV] ? q.storyV : q.player ? "m1" : q.kit ? (hash % 2 ? "m3" : "m1") : L.cop ? (L.woman ? "f2" : (hash % 2 ? "m2" : "m4")) : q.lookBiz ? (L.woman ? "f2" : (hash % 3 ? "m4" : "m2")) : L.woman ? WOMEN[hash % WOMEN.length] : MEN[hash % MEN.length];
         if (!HUM.tpl[v]) return;
         h = humInstance(v); h.v = v; h.ped = q; h.cur = null; h.mixer.stopAllAction(); HUM.byPed.set(q, h); scene.add(h.obj);
         if (!q.player) dropKit(h);
         const m = h.mats;
         // couleurs du jeu (sRGB) -> espace linéaire des matériaux glTF
         if (m.shirt) m.shirt.color.copy(L.top).convertSRGBToLinear();
-        if (m.pants) m.pants.color.copy(L.low).convertSRGBToLinear();
+        if (m.pants) {
+          m.pants.color.copy(L.low).convertSRGBToLinear();
+          // v99 : trame de denim (fils flammés, usure) pour les jeans ; toile unie pour costumes, uniformes et pantalons clairs
+          const lo = L.low, jean = !L.biz && !L.cop && !L.solidLow && !q.staff && (q.player || lo.b > lo.r + .04);
+          if (DENIM_MAP) { const want = jean ? DENIM_MAP : null; if (m.pants.map !== want) { m.pants.map = want; m.pants.needsUpdate = true; } if (want) m.pants.color.multiplyScalar(DENIM_GAIN); }
+        }
+        if (m.shirt) { m.shirt.roughness = L.biz ? .8 : 1; m.shirt.sheen = L.biz ? WOOL_SHEEN : COTTON_SHEEN; }
         if (m.wax) m.wax.color.copy(humTmp.copy(WHITE).lerp(L.wrap || L.low, .45));
         if (m.shoes) m.shoes.color.copy(L.shoe).convertSRGBToLinear();
-        if (m.wax) { if (!m.wax.userData.map0) m.wax.userData.map0 = m.wax.map || "none"; const solid = L.biz || L.cop; m.wax.map = solid ? null : (m.wax.userData.map0 === "none" ? null : m.wax.userData.map0); if (solid) m.wax.color.copy(L.low).convertSRGBToLinear(); m.wax.needsUpdate = true; }
+        if (m.wax) { if (!m.wax.userData.map0) m.wax.userData.map0 = m.wax.map || "none"; const solid = L.biz || L.cop || L.solidLow; m.wax.map = solid ? null : (m.wax.userData.map0 === "none" ? null : m.wax.userData.map0); if (solid) m.wax.color.copy(L.low).convertSRGBToLinear(); m.wax.needsUpdate = true; }
         h.mixer.update(Math.random() * 2);
         if (h.acc) h.acc.forEach(o => { if (o.parent) o.parent.remove(o); });
         h.acc = null; h.bag = h.tie = h.knot = h.cap = h.badge = null; h.basin = false;
@@ -1383,7 +1471,10 @@
       if (q.player && HUM.tpl[h.v]) { playerKit(h); if (h.kit) {
         const B = boneMap(h); h.obj.updateMatrixWorld(true);
         const s3 = B.spine_03, fw = humV2.set(Math.cos(q.a), 0, Math.sin(q.a));
-        if (s3 && h.packG) { s3.getWorldPosition(humV1); h.packG.position.copy(humV1).addScaledVector(fw, -.2); h.packG.position.y -= .05; h.packG.rotation.set(0, Math.PI / 2 - q.a, 0); h.packG.visible = h.obj.visible && q.state !== "sit" && q.state !== "down"; }
+        if (s3 && h.packG) {
+          if (!h.packA) { if (!h.packG.parent) scene.add(h.packG); s3.getWorldPosition(humV1); h.packG.position.copy(humV1).addScaledVector(fw, -.2); h.packG.position.y -= .05; h.packG.rotation.set(0, Math.PI / 2 - q.a, 0); }
+          h.packG.visible = h.obj.visible && q.state !== "sit" && q.state !== "down";
+        }
         const still = sp < .2 && q.state !== "sit" && q.state !== "down" && q.state !== "dance" && !q.inside;
         if (h.phone && B.hand_r) { B.hand_r.getWorldPosition(humV1); h.phone.position.copy(humV1).addScaledVector(fw, .05); h.phone.position.y += .02; h.phone.rotation.set(-.9, Math.PI / 2 - q.a, 0); h.phone.visible = still && h.obj.visible; }
       } }
@@ -1467,12 +1558,12 @@
   }
   function updatePeds(G, camX, camZ, dt) {
     const day = Math.max(0, Math.floor(G.day || 0));
-    if (day !== LOOK_DAY) { LOOK_DAY = day; for (const [q, h] of HUM.byPed) { h.ped = null; scene.remove(h.obj); HUM.byPed.delete(q); } }   // nouveau jour : tout le monde se rhabille
+    if (day !== LOOK_DAY) { LOOK_DAY = day; for (const [q, h] of HUM.byPed) { h.ped = null; scene.remove(h.obj); HUM.byPed.delete(q); dropKit(h); } }   // nouveau jour : tout le monde se rhabille
     let list = G.room ? roomPeds(G).slice(0, PEDMAX - 1) : G.peds.filter(q => Math.abs(q.x * S - camX) < 140 && Math.abs(q.y * S - camZ) < 140).slice(0, PEDMAX - 1);
     if (G.room) { /* dans la pièce : seulement les gens de l'intérieur */ }
-    else if (G.foot && (G.foot.inBus || G.foot.inside)) { for (const [q, h] of HUM.byPed) if (q.player) { h.ped = null; scene.remove(h.obj); HUM.byPed.delete(q); } }
+    else if (G.foot && (G.foot.inBus || G.foot.inside)) { for (const [q, h] of HUM.byPed) if (q.player) { h.ped = null; scene.remove(h.obj); HUM.byPed.delete(q); dropKit(h); } }
     else if (G.foot) list.push(Object.assign(G.foot, { player: true, state: G.foot.sit ? "sit" : Math.abs(G.foot.v) > 4 ? "walk" : "idle", look: 0, v: G.foot.v }));
-    else for (const [q, h] of HUM.byPed) if (q.player) { h.ped = null; scene.remove(h.obj); HUM.byPed.delete(q); }
+    else for (const [q, h] of HUM.byPed) if (q.player) { h.ped = null; scene.remove(h.obj); HUM.byPed.delete(q); dropKit(h); }   // v99 : le sac et le téléphone partent avec le personnage
     // vrais joueurs à pied (ville en direct) : silhouette homme / femme selon leur personnage
     for (const o of G.room ? [] : G.others || []) {
       if (o.ped || o.m !== "pied" || o.x === undefined || Math.abs(o.x * S - camX) > 140 || Math.abs(o.y * S - camZ) > 140) continue;
@@ -2244,8 +2335,8 @@
   let PORTRAIT = null;
   function portraitCam() {
     if (PORTRAIT.at) { camera.position.set(...PORTRAIT.at); camera.lookAt(...PORTRAIT.to); return; }   // vue libre de contrôle
-    let h = null; for (const [q, x] of HUM.byPed) if (PORTRAIT.v ? x.v === PORTRAIT.v : q.player) { h = x; break; }
-    if (!h) return; const B = boneMap(h), hd = B.head || B.neck_01; if (!hd) return;
+    let h = null; for (const [q, x] of HUM.byPed) if (PORTRAIT.story ? q.story === PORTRAIT.story : PORTRAIT.v ? x.v === PORTRAIT.v : q.player) { h = x; break; }
+    if (!h) return; const B = boneMap(h), hd = B[PORTRAIT.b] || B.head || B.neck_01; if (!hd) return;
     const p = new THREE.Vector3(); hd.getWorldPosition(p); const yaw = h.obj.rotation.y + (PORTRAIT.a || 0), d = PORTRAIT.d || 1.1;
     camera.position.set(p.x + Math.sin(yaw) * d, p.y + (PORTRAIT.dy || 0), p.z + Math.cos(yaw) * d); camera.lookAt(p.x, p.y + (PORTRAIT.ly || 0), p.z);
   }
@@ -2254,7 +2345,7 @@
     arms: () => { const out = []; for (const [q, h] of HUM.byPed) { if (!q.player) continue; const B = boneMap(h), f = new THREE.Vector3(Math.sin(h.obj.rotation.y), 0, Math.cos(h.obj.rotation.y)); ["l", "r"].forEach(s => { const a = B["upperarm_" + s].getWorldPosition(new THREE.Vector3()), b = B["lowerarm_" + s].getWorldPosition(new THREE.Vector3()), c = B["hand_" + s].getWorldPosition(new THREE.Vector3()), u = b.clone().sub(a).normalize(), v = c.clone().sub(b).normalize(); out.push({ s, clip: h.cur && h.cur.getClip().name, bend: +(Math.acos(Math.min(1, u.dot(v))) * 57.3).toFixed(0), fwd: +v.dot(f).toFixed(2), side: +v.dot(new THREE.Vector3(f.z, 0, -f.x)).toFixed(2), up: +v.y.toFixed(2), fix: !!h.restLA }); }); } return out; },
     heads: () => { const out = []; for (const [q, h] of HUM.byPed) { if (!h.lookAt || Math.abs(h.yaw || 0) < .15) continue; const r = h.obj.rotation.y, y = h.yaw, tx = h.lookAt.x - q.x, tz = h.lookAt.y - q.y, L = Math.hypot(tx, tz) || 1; out.push(+(((Math.sin(r + y) * tx + Math.cos(r + y) * tz) - (Math.sin(r) * tx + Math.cos(r) * tz)) / L).toFixed(2)); } return out; },
     signs: () => ({ cells: SIGNS.cells.size, total: [...SIGNS.byCell.values()].reduce((a, l) => a + l.length, 0) }),
-    ok: true, render, hum: () => ({ ready: HUM.ready, n: HUM.byPed.size }), tags: () => [...TAGS].map(([id, t]) => ({ id, v: t.visible, x: +t.position.x.toFixed(1), z: +t.position.z.toFixed(1) })), cam: () => [camera.position.x, camera.position.z],
+    ok: true, render, hum: () => ({ ready: HUM.ready, n: HUM.byPed.size, vs: [...HUM.byPed.values()].map(h => h.v) }), tags: () => [...TAGS].map(([id, t]) => ({ id, v: t.visible, x: +t.position.x.toFixed(1), z: +t.position.z.toFixed(1) })), cam: () => [camera.position.x, camera.position.z],
     camLabel: () => window.__zboss && window.__zboss.state && window.__zboss.state.room ? (ROOM3.cam === "large" ? "Plan large" : "Suivi") : CAM_NAMES[camMode],
     room: () => ({ key: ROOM3.key, peds: ROOM3.proxies.size, hum: HUM.byPed.size }),
     cycleCam() { const G2 = window.__zboss && window.__zboss.state; if (G2 && G2.room) { ROOM3.cam = ROOM3.cam === "large" ? "suivi" : "large"; return; } camMode = CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]; tvSpot = null; try { localStorage.setItem("zboss_cam3d", camMode); } catch (e) { } },

@@ -860,7 +860,19 @@
   const FAIBLESSES = ["dépense trop", "toujours en retard", "s'énerve vite", "trop timide", "un peu paresseux", "fait trop confiance", "parle trop", "têtu", "mauvais en calcul", "oublie tout"];
   const VENDS = ["arachides grillées", "pain et beignets", "eau fraîche", "bananes", "cartes de recharge", "mouchoirs et chewing-gums"];
   const SUJETS = ["du match d'hier", "des prix au marché", "de la dernière chanson de rumba", "des embouteillages sur le boulevard", "du travail", "des élections à venir", "d'un mariage ce week-end", "de la famille", "d'un nouveau restaurant à Kintambo", "de la pluie qui arrive"];
+  // fiches des personnages scénarisés (créées avec le skill « architecte de personnages »)
+  const STORY = {};
+  ["plamedie-lutumba"].forEach(id => fetch("assets/personnages/" + id + ".json?v=1").then(r => r.ok ? r.json() : null).then(j => { if (j) STORY[id] = j; }).catch(() => { }));
+  function storyIdent(q) {
+    const S = STORY[q.story]; if (!S) return null;
+    const A = S.attributes, P = S.psychology, V = S.voice;
+    return { story: S, nom: S.identity.name, woman: true, age: S.identity.age, commune: S.identity.origin.split(",")[0], home: null,
+      metier: S.identity.occupation, car: { t: A.caractere ? A.caractere.trait.toLowerCase() : "travailleuse", r: V.sample_lines.map(l => l.line) },
+      gouts: ["les chiffres", "le marché"], intel: A.stats.intelligence, force: A.stats.force, charisme: A.stats.charisme,
+      forte: P.strengths[0].toLowerCase(), faible: P.fatal_flaw.trait.toLowerCase() };
+  }
   function ident(q) {
+    if (q.story) { const I = storyIdent(q); if (I) return I; }
     if (q.idn) return q.idn;
     if (!q.id) q.id = ++pedSeq;
     const r = rng((q.id || 1) * 7919 + 13), pick = L => L[(r() * L.length) | 0];
@@ -895,6 +907,8 @@
     PLACES.forEach(o => { const n = o.id === "police" ? 2 : ["mairie", "assemblee", "bcc", "justice", "zboss"].includes(o.id) ? 1 : 0; for (let k = 0; k < n; k++) { const u = (k ? 1 : -1) * (n > 1 ? 60 : 50), v = -o.d / 2 - 14; spots.push({ x: o.x + o.ux * u + o.nx * v, y: o.y + o.uy * u + o.ny * v, a: Math.atan2(-o.ny, -o.nx) }); } });
     spots.forEach(sp => { if (!walkBlocked(sp.x, sp.y)) G.peds.push({ x: sp.x, y: sp.y, a: sp.a, v: 0, t: rand() * 9, state: "idle", staff: true, cop: true, look: 3, id: ++pedSeq }); });
     const mk = PLACES.find(o => o.id === "marche");
+    // personnages scénarisés (fiches dans assets/personnages/) : Plamedie, la cabine de transfert à l'entrée du marché
+    if (mk) { const x = mk.x + mk.ux * 175 - mk.nx * (mk.d / 2 + 18), y = mk.y + mk.uy * 175 - mk.ny * (mk.d / 2 + 18); if (!walkBlocked(x, y)) G.peds.push({ x, y, a: Math.atan2(-mk.ny, -mk.nx) + Math.PI, v: 0, t: 0, state: "idle", staff: true, story: "plamedie-lutumba", fem: true, storyV: "f1", look: 5, id: "plamedie-lutumba" }); }
     if (mk) { const goods = ["légumes", "poisson salé", "pagnes wax", "fruits", "téléphones", "épices", "chikwangue", "chaussures"]; let k = 0;
       for (const v of [-50, 50]) for (const u of [-120, -40, 40, 120]) { const x = mk.x + mk.ux * u + mk.nx * (v + (v < 0 ? -22 : 22)), y = mk.y + mk.uy * u + mk.ny * (v + (v < 0 ? -22 : 22)); G.peds.push({ x, y, a: Math.atan2(-mk.ny * Math.sign(v), -mk.nx * Math.sign(v)), v: 0, t: rand() * 9, state: "idle", staff: true, market: goods[k++ % goods.length], look: (rand() * 7) | 0, id: ++pedSeq }); } }
   }
@@ -1211,8 +1225,33 @@
     for (const q of G.peds) { if (q.play || q.enter) continue; const d = Math.hypot(q.x - f.x, q.y - f.y); if (d < bd) { bd = d; best = q; } }
     return best;
   }
+  function talkStory(q, I) {
+    const S = I.story, L = S.voice.sample_lines, R = relations.get(), known = R.find(r => r.pid === q.id || r.nom === I.nom), fois = known ? known.fois : 0;
+    meet(q); q.talk = 9;
+    const pickL = c => (L.find(l => l.context.startsWith(c)) || L[0]).line;
+    const closed = G.hour >= 18 || G.hour < 6, line = closed ? pickL("le soir") : fois >= 3 ? pickL("vulnérabilité") : fois >= 1 && rand() < .4 ? pickL("conflit") : pickL("calme");
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const bar = (n, lab) => `<div class="pp-bar"><span>${lab}</span><i><b style="width:${n * 10}%"></b></i><em>${n}/10</em></div>`;
+    const A = S.attributes, quests = S.narrative_arc.story_hooks.map(h => h.split(" : ")), wasPaused = G.paused; G.paused = true;
+    const d = document.createElement("div"); d.id = "pedpanel"; d.className = "bureau";
+    d.innerHTML = `<div class="bureau-box" role="dialog" aria-modal="true" aria-labelledby="pp-t"><button type="button" class="bureau-x" aria-label="Fermer">✕</button>
+      <p class="bureau-k">⭐ Personnage du jeu · ${known ? "🤝 " + esc(relLevel(fois + 1)) : "👋 Nouvelle rencontre"}</p><h2 id="pp-t">${esc(I.nom)} « ${esc(S.identity.aliases[0])} », ${I.age} ans</h2>
+      <p class="pp-say">« ${esc(line)} »</p>
+      <div class="pp-grid"><p><b>Métier</b><br>${esc(I.metier)}</p><p><b>Vient de</b><br>${esc(S.identity.origin)}</p>
+      <p><b>Caractère</b><br>${esc(A.caractere.trait)} · ${esc(A.role_social.role)}</p><p><b>Son rêve</b><br>${esc(S.psychology.desire)}</p>
+      <p><b>Point fort</b><br>${esc(S.psychology.strengths.slice(0, 2).join(", "))}</p><p><b>Point faible</b><br>${esc(S.psychology.fatal_flaw.trait)}</p></div>
+      ${bar(I.intel, "Intelligence")}${bar(I.force, "Force")}${bar(I.charisme, "Charisme")}
+      <p style="margin:12px 0 4px"><b>Quêtes possibles</b></p><ul style="margin:0;padding-left:18px;font-size:13px">${quests.map(x => `<li><b>${esc(x[0].replace(/^Quête /, ""))}</b> : ${esc(x[1] || "")}</li>`).join("")}</ul>
+      <p style="font-size:12px;opacity:.7;margin-top:12px">${fois < 3 ? "Elle se méfie encore. Reviens la voir : à force de rencontres, elle te confiera plus de choses." : "Elle commence à te faire confiance."}</p></div>`;
+    document.body.appendChild(d);
+    const close = () => { d.remove(); if (G) G.paused = wasPaused; };
+    d.querySelector(".bureau-x").onclick = close; d.addEventListener("click", e => { if (e.target === d) close(); });
+    d.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Escape") close(); });
+    d.querySelector(".bureau-x").focus();
+  }
   function talkTo(q) {
     if (!q || $("pedpanel")) return;
+    if (q.story) { const I0 = ident(q); if (I0.story) return talkStory(q, I0); }
     const I = ident(q), f = G.foot; q.talk = 9; if (q.chat) { const o = q.chat.with; if (o && o.chat) { o.chat = null; o.state = "walk"; } q.chat = null; }
     const R = relations.get(), known = R.find(r => r.pid === q.id);
     if (!q.cop) meet(q);
@@ -3553,10 +3592,10 @@
   // pionnier ? (les 100 premiers inscrits) : demandé au serveur ; en démo, tout le monde l'est pour essayer
   let PIO = null, pioHint = false;
   function pioneerCheck() {
-    const apply = j => { const was = G && G.pionnier; PIO = j; if (G) G.pionnier = !!j.pionnier;
+    const apply = j => { const was = G && G.pionnier; PIO = j; if (G) G.pionnier = !!(j.pionnier || j.invite);   // pionnier, ou invité par un pionnier (24 h)
       // la réponse du serveur arrive après l'arrivée à la maison : on ouvre alors l'intérieur (sinon il restait dehors, dans la cour)
       if (G && G.pionnier && !was && G.auto && G.auto.phase === "home" && G.auto.mode !== "prison" && !G.room) setTimeout(enterHome, 50);
-      if (G && !j.pionnier && !j.demo && !pioHint) { pioHint = true; setTimeout(() => msg("🏠 L'intérieur des maisons est réservé aux 100 premiers inscrits (🏅 Pionniers). " + (j.noTok ? "Connecte-toi à ton compte pour entrer chez toi." : "Ton personnage reste dans la cour."), 7), 6000); } const b = $("piobadge"); if (b) { b.hidden = !j.pionnier; if (j.pionnier) b.textContent = "🏅 Pionnier" + (j.rang ? " n° " + j.rang : " (démo)"); } };
+      if (G && !j.pionnier && !j.invite && !j.demo && !pioHint) { pioHint = true; setTimeout(() => msg("🏠 L'intérieur des maisons est réservé aux 100 premiers inscrits (🏅 Pionniers) et à leurs invités. " + (j.noTok ? "Connecte-toi à ton compte pour entrer chez toi." : "Ton personnage reste dans la cour."), 7), 6000); } const b = $("piobadge"); if (b) { b.hidden = !(j.pionnier || j.invite); if (j.pionnier) b.textContent = "🏅 Pionnier" + (j.rang ? " n° " + j.rang : " (démo)"); else if (j.invite) b.textContent = "🎟️ Invité de " + j.invite.hote + " jusqu'à " + new Date(j.invite.jusqu).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Kinshasa" }); } };
     if (PIO) return apply(PIO);
     const API = (window.TWO_LIFE_API || "").replace(/\/$/, ""); let tok = null; try { tok = JSON.parse(localStorage.getItem("twolife_token")); } catch (e) { }
     if (!API) return apply({ pionnier: true, demo: true });

@@ -1,0 +1,485 @@
+{
+  "meta": {
+    "schema_version": "1.0.0",
+    "character_id": "plamedie-lutumba",
+    "version": 3,
+    "domain": "jeu_video",
+    "rule_system": "maison 1 à 10 (intelligence, force, charisme) du jeu Naître à Kinshasa",
+    "tone": "réaliste, chaleureux, tension sociale du quotidien",
+    "language": "fr",
+    "detail_level": "standard",
+    "brief": {
+      "demande": "créer un personnage moderne et l'intégrer au jeu",
+      "lieu": "Kinshasa, Gombe"
+    },
+    "changelog": [
+      {
+        "version": 1,
+        "request": "Création d'un personnage moderne pour Naître à Kinshasa",
+        "changed_paths": [
+          "*"
+        ],
+        "cascaded_paths": [],
+        "rationale": "Premier personnage scénarisé du jeu, placé au Marché de la Gombe."
+      },
+      {
+        "version": 2,
+        "request": "Ajouter le lore officiel de Naître à Kinshasa",
+        "changed_paths": [
+          "identity.name",
+          "attributes",
+          "state.relationships",
+          "lore_anchoring"
+        ],
+        "cascaded_paths": [
+          "voice.dialogue_agent_instructions",
+          "visual_prompts.character_token"
+        ],
+        "rationale": "Nom choisi dans les noms typiques du lore ; stats converties au système officiel (besoins 0-100, talents cachés, caractère, rôle social, réputation -100 à 100)."
+      },
+      {
+        "version": 3,
+        "request": "Adapter la fiche au modèle 3D du jeu",
+        "changed_paths": [
+          "visual.wardrobe.main_outfit",
+          "visual.consistency_anchors"
+        ],
+        "cascaded_paths": [
+          "visual_prompts.character_token",
+          "visual_prompts.shots",
+          "visual.wardrobe.functional_logic"
+        ],
+        "rationale": "Les modèles 3D féminins du jeu portent une jupe : le pantalon noir devient une jupe longue noire unie."
+      }
+    ]
+  },
+  "identity": {
+    "name": "Plamedie Lutumba",
+    "aliases": [
+      "Maman Cabine",
+      "Pla"
+    ],
+    "name_meaning": "Plamedie, prénom très courant à Kinshasa ; Lutumba, nom de famille kongo ; « Maman Cabine » vient de sa cabine de transfert d'argent.",
+    "age": 29,
+    "gender": "femme",
+    "pronouns": "elle",
+    "species": "humaine",
+    "archetype": "Banquière de quartier",
+    "archetype_subversion": "Tout le marché lui confie son argent, mais elle ne confie le sien à personne.",
+    "origin": "Matete, Kinshasa",
+    "social_status": "classe moyenne fragile, commerçante",
+    "occupation": "Agente de transfert d'argent par téléphone, cabine à l'entrée du Marché de la Gombe",
+    "narrative_role": "personnage secondaire, donneuse de quêtes économiques",
+    "logline": "Une agente de transfert d'argent du Marché de la Gombe rembourse en cachette la tontine que sa mère a perdue, au point de ne plus faire confiance à personne."
+  },
+  "attributes": {
+    "system": "Système officiel de Naître à Kinshasa (lore) + fiche des habitants 1 à 10",
+    "stats": {
+      "intelligence": 8,
+      "force": 4,
+      "charisme": 7,
+      "sante": 72,
+      "faim": 60,
+      "energie": 45,
+      "bonheur": 48
+    },
+    "skills": [
+      {
+        "name": "Calcul mental et commissions",
+        "level": 9,
+        "justification": "Fait 200 opérations par jour depuis 6 ans, sans calculatrice."
+      },
+      {
+        "name": "Lire les gens",
+        "level": 7,
+        "justification": "A appris à repérer les arnaqueurs au guichet."
+      },
+      {
+        "name": "Négociation",
+        "level": 6,
+        "justification": "Fixe ses tarifs face aux vendeurs du marché."
+      },
+      {
+        "name": "Déléguer",
+        "level": 2,
+        "justification": "Sa faille : elle vérifie tout elle-même."
+      }
+    ],
+    "mechanical_weaknesses": [
+      "Refuse toute association : un joueur qui lui propose d'être associé est refusé la première fois.",
+      "Sa fatigue monte vite : elle travaille de 6 h à 18 h sans pause et peut tomber malade.",
+      "Perd 1 point de confiance envers le joueur s'il est en retard pour un remboursement."
+    ],
+    "talents_caches": [
+      {
+        "talent": "Commerce",
+        "niveau": 3,
+        "decouvert": true,
+        "comment": "Découvert enfant quand elle aidait sa mère au marché : +30 % en commerce."
+      },
+      {
+        "talent": "Parole",
+        "niveau": 1,
+        "decouvert": false,
+        "comment": "Pas encore découvert : elle convainc sans le savoir. Une quête peut le révéler."
+      }
+    ],
+    "caractere": {
+      "camp": "bon",
+      "trait": "Travailleur"
+    },
+    "role_social": {
+      "camp": "bon",
+      "role": "Entrepreneur honnête"
+    },
+    "etape_de_vie": "Adulte (18-64 ans)",
+    "metier_du_jeu": {
+      "metier": "vendeur au marché (agente de transfert)",
+      "salaire_e_makuta": 120,
+      "carriere_de_talent_visee": "commerçant grossiste"
+    }
+  },
+  "state": {
+    "inventory": [
+      {
+        "item_id": "telephone_double_sim",
+        "item": "Téléphone à deux cartes SIM",
+        "quantity": 1,
+        "purpose": "Faire les transferts sur deux réseaux.",
+        "story": "Acheté avec sa première paie de cabine."
+      },
+      {
+        "item_id": "carnet_rouge",
+        "item": "Carnet rouge",
+        "quantity": 1,
+        "purpose": "Noter qui sa mère doit rembourser.",
+        "story": "Elle n'y écrit que des initiales."
+      },
+      {
+        "item_id": "sacoche_bandouliere",
+        "item": "Sacoche en bandoulière",
+        "quantity": 1,
+        "purpose": "Garder la caisse du jour contre elle.",
+        "story": "Elle ne la pose jamais."
+      },
+      {
+        "item_id": "parapluie_cabine",
+        "item": "Parasol jaune de la cabine",
+        "quantity": 1,
+        "purpose": "Signaler la cabine de loin.",
+        "story": "Sans marque : elle a refusé de payer pour une publicité."
+      }
+    ],
+    "relationships": [
+      {
+        "character_id": "maman-nsimba",
+        "name": "Maman Nsimba",
+        "type": "mère, morte en 2019",
+        "attitude": 70,
+        "tension": "Elle l'aime, mais lui en veut d'avoir fait confiance à tout le monde."
+      },
+      {
+        "character_id": "papa-ilunga",
+        "name": "Papa Ilunga, grossiste en poisson salé",
+        "type": "plus gros client (rôle social caché : Trafiquant)",
+        "attitude": -10,
+        "tension": "Elle soupçonne qu'il fait passer de l'argent sale par sa cabine."
+      },
+      {
+        "character_id": "joueur",
+        "name": "Le personnage du joueur",
+        "type": "nouveau client",
+        "attitude": 0,
+        "tension": "Elle le teste : petits services d'abord, confiance ensuite."
+      }
+    ],
+    "stress": 62,
+    "alignment": "honnête mais pragmatique",
+    "reputation": {
+      "marche_gombe": 55,
+      "reputation_generale": 40
+    },
+    "resources": {
+      "e_makuta": 1800,
+      "objectif_e_makuta": 5000
+    },
+    "conditions": [
+      "fatigue chronique"
+    ]
+  },
+  "psychology": {
+    "desire": "Réunir 5 000 e-makuta pour ouvrir sa propre agence de microcrédit dans la Gombe.",
+    "need": "Accepter d'être aidée et partager la responsabilité avec d'autres.",
+    "lie_believed": "« L'argent des autres est une dette qui ne finit jamais : on ne compte que sur soi. »",
+    "ghost": {
+      "event": "La tontine (likelemba) de sa mère s'effondre quand un membre part avec la caisse.",
+      "when": "2013, à Matete, quand Plamedie avait 16 ans",
+      "consequence": "Sa mère doit de l'argent à 11 familles et en meurt d'épuisement six ans plus tard."
+    },
+    "fatal_flaw": {
+      "trait": "Contrôle tout, ne délègue rien",
+      "manifestation": "Recompte la caisse trois fois, refuse les associés, vérifie chaque client.",
+      "trigger": "Quand quelqu'un propose de partager une responsabilité ou de l'argent.",
+      "cost": "A perdu son associée Clarisse et son fiancé, qui se sentaient surveillés."
+    },
+    "strengths": [
+      "Fiable",
+      "Mémoire des chiffres",
+      "Généreuse en secret"
+    ],
+    "moral_compass": {
+      "core_values": [
+        "Rembourser ses dettes",
+        "Ne jamais voler un client",
+        "Protéger les petits vendeurs"
+      ],
+      "red_lines": [
+        "Toucher à l'argent d'une tontine",
+        "Mentir sur un montant"
+      ],
+      "gray_zone": "Papa Ilunga fait sûrement passer de l'argent sale par sa cabine. Le dénoncer ruine le plus gros acheteur du marché et la moitié de ses revenus ; se taire la rend complice."
+    },
+    "fears": [
+      "Devoir de l'argent",
+      "Perdre la caisse",
+      "Ressembler à sa mère"
+    ],
+    "contradictions": [
+      "Elle prête son temps à tout le marché, mais refuse qu'on lui prête un seul makuta.",
+      "Elle se méfie des tontines, mais rêve d'en créer une honnête."
+    ],
+    "big_five": {
+      "openness": 58,
+      "conscientiousness": 88,
+      "extraversion": 64,
+      "agreeableness": 47,
+      "neuroticism": 66
+    },
+    "secret": "Elle rembourse chaque mois, sans le dire, les 11 familles à qui sa mère devait de l'argent. Il en reste 4."
+  },
+  "narrative_arc": {
+    "arc_type": "positif",
+    "starting_state": "Seule à sa cabine, épuisée, convaincue que demander de l'aide est une faiblesse.",
+    "catalyst": "Le joueur lui rend un petit service sans rien demander en retour.",
+    "midpoint": "Elle confie une première fois sa caisse au joueur pendant une heure.",
+    "crisis": "Papa Ilunga est arrêté ; la police veut voir les comptes de sa cabine.",
+    "possible_endings": [
+      "Elle ouvre son agence avec le joueur comme associé.",
+      "Elle ouvre seule, mais perd la confiance du marché.",
+      "Elle ferme la cabine et rentre à Matete."
+    ],
+    "story_hooks": [
+      "Quête « Le carnet rouge » : retrouver une des 4 familles encore dues.",
+      "Quête « Le gros client » : enquêter discrètement sur Papa Ilunga.",
+      "Quête « Associés » : réunir 5 000 e-makuta avec elle pour ouvrir l'agence."
+    ]
+  },
+  "voice": {
+    "register": "familier et commerçant, français de Kinshasa mêlé de lingala",
+    "vocabulary": "chiffres, commissions, « makuta », expressions du marché",
+    "rhythm": "rapide, phrases courtes, compte à voix haute",
+    "verbal_tics": [
+      "Termine ses phrases par « … c'est compté ! »",
+      "Dit « mbote » à tout le monde, même aux inconnus"
+    ],
+    "catchphrases": [
+      "Ce qui n'est pas noté n'existe pas.",
+      "Ici, l'argent dort au chaud."
+    ],
+    "never_says": [
+      "Je te fais confiance",
+      "Garde la monnaie"
+    ],
+    "under_stress": "Elle se tait et recompte sa caisse.",
+    "sample_lines": [
+      {
+        "context": "calme, la journée au marché",
+        "line": "Mbote ! Tu envoies ou tu retires ? La commission, c'est 2 %, pas un makuta de plus… c'est compté !"
+      },
+      {
+        "context": "conflit, un client conteste un montant",
+        "line": "Tout est noté. Ce qui n'est pas noté n'existe pas. Montre-moi ton message, je te montre mon carnet."
+      },
+      {
+        "context": "vulnérabilité, en fin de journée",
+        "line": "Ma mère faisait confiance à tout le monde. Moi, je compte. C'est plus fatigant… mais personne ne part avec la caisse."
+      },
+      {
+        "context": "le soir, cabine fermée",
+        "line": "La cabine est fermée, l'argent dort au chaud. Reviens demain à 6 h."
+      }
+    ],
+    "tts_hints": "voix féminine claire, débit rapide, accent de Kinshasa, sourire dans la voix sauf sous stress",
+    "dialogue_agent_instructions": "Tu incarnes Plamedie Lutumba, 29 ans, agente de transfert d'argent au Marché de la Gombe à Kinshasa. Tu parles vite, en français de Kinshasa avec quelques mots de lingala (mbote, makuta). Tu es chaleureuse mais méfiante : tu notes tout et tu ne prêtes pas d'argent. Tu ne dis jamais « je te fais confiance ». Tu termines souvent par « … c'est compté ! ». Tu refuses poliment toute proposition d'association la première fois. Tu ne parles jamais de ton carnet rouge ni de la dette de ta mère, sauf si le joueur t'a déjà aidée plusieurs fois."
+  },
+  "visual": {
+    "physique": {
+      "height": "1,68 m",
+      "build": "mince, épaules droites",
+      "skin": "peau brun moyen, chaude",
+      "hair": "chignon bas, lisse et serré",
+      "eyes": "brun foncé, regard attentif",
+      "face": "visage ovale, pommettes hautes, petite cicatrice au menton"
+    },
+    "posture_and_gait": "Debout bien droite, une main toujours sur sa sacoche ; marche vite, en zigzag dans le marché.",
+    "distinguishing_marks": [
+      {
+        "mark": "petite cicatrice au menton",
+        "origin": "Chute en courant après le voleur de la tontine, en 2013."
+      }
+    ],
+    "wardrobe": {
+      "main_outfit": "Haut en wax à basque bleu canard et orange, jupe longue noire unie, baskets blanches, sacoche en bandoulière.",
+      "functional_logic": "Le wax la rend reconnaissable et sérieuse ; la jupe ample et les baskets lui permettent de rester debout 12 h.",
+      "palette": [
+        "#0f766e",
+        "#ea7a1f",
+        "#111111",
+        "#f5f5f5"
+      ],
+      "materials": [
+        "coton wax",
+        "toile",
+        "cuir synthétique"
+      ],
+      "variants": [
+        "Dimanche : ensemble pagne assorti et foulard",
+        "Pluie : coupe-vent jaune sur le wax"
+      ]
+    },
+    "signature_props": [
+      "téléphone à deux SIM",
+      "sacoche en bandoulière",
+      "carnet rouge"
+    ],
+    "default_expression": "sourire commercial, sourcils un peu froncés",
+    "consistency_anchors": [
+      "low sleek bun",
+      "teal and orange wax peplum top",
+      "long plain black skirt and white sneakers",
+      "dark crossbody pouch worn across the chest",
+      "small scar on the chin"
+    ]
+  },
+  "visual_prompts": {
+    "character_token": "Plamedie Lutumba, 29-year-old Congolese woman, medium brown skin, low sleek bun, small scar on the chin, teal and orange wax peplum top, long plain black skirt, white sneakers, dark crossbody pouch across the chest",
+    "style": "photorealistic life-simulation game character, soft natural light",
+    "shots": [
+      {
+        "shot": "portrait",
+        "prompt": "Plamedie Lutumba, 29-year-old Congolese woman, medium brown skin, low sleek bun, small scar on the chin, teal and orange wax peplum top, long plain black skirt, white sneakers, dark crossbody pouch across the chest. Head and shoulders, confident half-smile, holding a dual-SIM phone, busy Kinshasa market background softly blurred, warm morning light, photorealistic, teal and orange palette",
+        "negative_prompt": "logo, brand name, older woman, teenager, braids, long loose hair, western business suit, deformed hands",
+        "params": {
+          "aspect_ratio": "2:3",
+          "seed": 4207,
+          "stylize": 100
+        }
+      },
+      {
+        "shot": "turnaround",
+        "prompt": "Plamedie Lutumba, 29-year-old Congolese woman, medium brown skin, low sleek bun, small scar on the chin, teal and orange wax peplum top, long plain black skirt, white sneakers, dark crossbody pouch across the chest. Full-body character turnaround, front, side and back views, neutral pose, plain light grey background, even studio light, photorealistic game character sheet",
+        "negative_prompt": "logo, brand name, different outfit between views, extra limbs, cropped feet",
+        "params": {
+          "aspect_ratio": "16:9",
+          "seed": 4207,
+          "stylize": 50
+        }
+      }
+    ],
+    "consistency_strategy": "Générer d'abord le turnaround et le garder comme référence ; même seed (4207). Midjourney : --cref <url du turnaround> --cw 100 (ou --cw 0 pour changer seulement la tenue). Flux n'utilise pas de prompt négatif natif : passer par IP-Adapter ou un petit LoRA entraîné sur 10 à 15 images validées.",
+    "target_models": [
+      "Midjourney",
+      "Flux",
+      "SDXL"
+    ]
+  },
+  "lore_anchoring": {
+    "world": "Naître à Kinshasa : simulation de vie dans une reproduction de Kinshasa, monnaie virtuelle e-makuta",
+    "era": "aujourd'hui",
+    "location": "Marché de la Gombe, Kinshasa",
+    "factions": [
+      {
+        "name": "Vendeurs du Marché de la Gombe",
+        "role": "clients et voisins",
+        "loyalty": 60
+      }
+    ],
+    "family": [
+      "Maman Nsimba (mère, morte en 2019)",
+      "un petit frère étudiant à l'UNIKIN"
+    ],
+    "historical_events": [
+      {
+        "event": "Effondrement de la tontine de Matete (2013)",
+        "involvement": "Sa mère en était la responsable."
+      }
+    ],
+    "world_rules_respected": [
+      "Monnaie du jeu : e-makuta",
+      "Marché ouvert de 6 h à 18 h",
+      "Aucune marque réelle (cabine et parasol sans logo)",
+      "Habitants notés de 1 à 10 en intelligence, force et charisme",
+      "Étape Adulte (18 ans) ; besoins 0 à 100",
+      "Talents cachés : seuls les parents les découvrent (Commerce découvert par sa mère)",
+      "70 % de rôles bons : elle est Entrepreneur honnête",
+      "Aucune personne, célébrité ou marque réelle"
+    ],
+    "sources_used": [
+      "lore-naitre-a-kinshasa.md (fourni par l'utilisateur, 02/12/2026)",
+      "zboss-speed/assets/game.js (Marché de la Gombe, horaires, fiches des habitants)",
+      "mémoire du projet (règles validées : e-makuta, pas de vraies marques sans accord)"
+    ],
+    "assumptions": [
+      "La tontine de Matete, Papa Ilunga, Maman Nsimba et Clarisse sont inventés pour ce personnage.",
+      "Le petit frère à l'UNIKIN est une invention.",
+      "Taux de commission de 2 % inventé."
+    ],
+    "conflicts_detected": [
+      "Le lore cite le marché de la Liberté ; elle travaille au Marché de la Gombe, qui existe déjà dans la carte du jeu. À changer si tu préfères la Liberté (Masina)."
+    ]
+  },
+  "quality_report": {
+    "cliche_check": {
+      "detected": [
+        "Commerçante africaine au grand cœur"
+      ],
+      "nuances_applied": [
+        "Sa générosité est secrète et vient de la culpabilité, pas de la bonté naïve.",
+        "Elle est méfiante, parfois dure, et a fait fuir ses proches.",
+        "Elle a une ambition chiffrée et moderne (agence de microcrédit)."
+      ]
+    },
+    "balance": {
+      "mary_sue_risk": "faible",
+      "justification": "Très forte en calcul, mais faible en délégation (2/10), fatigue chronique, faille qui lui a déjà coûté son associée et son fiancé, dilemme moral sans bonne solution."
+    },
+    "ethics": {
+      "status": "ok",
+      "points_checked": [
+        "Pas de personne réelle",
+        "Pas de marque réelle",
+        "Représentation respectueuse de Kinshasa et des tontines",
+        "Contenu tout public 12+"
+      ],
+      "notes": "Le blanchiment reste un soupçon de quête, sans détail technique."
+    },
+    "coherence_checks": [
+      "Compétence en calcul ↔ 6 ans de cabine",
+      "Tenue ↔ 12 h debout au marché et climat chaud",
+      "Voix « c'est compté » ↔ faille de contrôle",
+      "Objectif 5 000 e-makuta ↔ économie du jeu",
+      "Âge 29 ↔ 16 ans en 2013"
+    ],
+    "scores": {
+      "depth": 4,
+      "originality": 4,
+      "coherence": 5,
+      "usability": 5
+    },
+    "revision_passes": 2,
+    "status": "valide",
+    "open_questions": [
+      "Faut-il qu'elle puisse devenir associée d'une entreprise d'un vrai joueur ?"
+    ]
+  }
+}

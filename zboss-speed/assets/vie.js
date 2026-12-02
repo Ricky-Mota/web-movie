@@ -420,7 +420,8 @@ const demo = {
       };
       return newspaper(facts, Date.now(), c.quartier);
     }
-    if (path === "/api/voisins") { const V = demoNeighbors(c).slice(0, 8); return { quartier: c.quartier, joueurs: V.length + 1, demo: true, voisins: V.map(v => neighborView(v)).sort((a, b) => b.memeCommune - a.memeCommune) }; }
+    if (path === "/api/voisins") { const V = demoNeighbors(c).slice(0, 8); return { quartier: c.quartier, joueurs: V.length + 1, demo: true, moiPionnier: true, voisins: V.map(v => neighborView(v)).sort((a, b) => b.memeCommune - a.memeCommune) }; }
+    if (path === "/api/inviter") { const v = demoNeighbors(c).find(x => x.id === body.vers); if (!v) throw new Error("Ce joueur n'est plus dans la ville."); return { ...this.view(d), inviteA: v.prenom }; }
     if (path === "/api/mot") {
       const v = demoNeighbors(c).find(x => x.id === body.vers); if (!v) throw new Error("Ce joueur n'est plus dans la ville.");
       const M = d.mots = d.mots || { recus: [], envoyes: [] }, texte = String(body.texte || "").trim();
@@ -1624,7 +1625,7 @@ function renderNeighbors(v) {
     (M.nonLus ? `<button class="mini" id="b-mots-lus" type="button" style="margin:6px 0 10px">Tout marquer comme lu</button>` : "") : "";
   const list = !neighbors ? `<button class="mini fill" id="b-voisins" type="button">🏘️ Voir les joueurs de ma commune</button>`
     : `<p style="font-size:13px;margin:6px 0">${neighbors.joueurs} joueur${neighbors.joueurs > 1 ? "s" : ""} dans la ville${neighbors.demo ? " (démo : joueurs simulés)" : ""}. En premier, ceux de ${esc(neighbors.quartier || "ta commune")}.</p>` +
-      (neighbors.voisins.length ? neighbors.voisins.map(n => `<div class="item"><span class="sw">${n.sexe === "F" ? "👩🏾" : "👨🏾"}</span><div class="t">${esc(n.prenom)} ${esc(n.nom)}${n.memeCommune ? ` <span class="badge">voisin</span>` : ""}${n.pionnier ? ` <span class="badge" title="Parmi les 100 premiers inscrits">🏅 pionnier</span>` : ""}<small>${n.age} ans · ${esc(n.quartier || "")}${n.metier ? " · " + esc(n.metier) : ""} · ${esc(n.reputation)}${n.pseudo ? " · @" + esc(n.pseudo) : ""}</small></div><button class="mini" data-write="${n.id}" data-nom="${esc(n.prenom)} ${esc(n.nom)}" type="button">✉️ Écrire</button></div>`).join("")
+      (neighbors.voisins.length ? neighbors.voisins.map(n => `<div class="item"><span class="sw">${n.sexe === "F" ? "👩🏾" : "👨🏾"}</span><div class="t">${esc(n.prenom)} ${esc(n.nom)}${n.memeCommune ? ` <span class="badge">voisin</span>` : ""}${n.pionnier ? ` <span class="badge" title="Parmi les 100 premiers inscrits">🏅 pionnier</span>` : ""}<small>${n.age} ans · ${esc(n.quartier || "")}${n.metier ? " · " + esc(n.metier) : ""} · ${esc(n.reputation)}${n.pseudo ? " · @" + esc(n.pseudo) : ""}</small></div><button class="mini" data-write="${n.id}" data-nom="${esc(n.prenom)} ${esc(n.nom)}" type="button">✉️ Écrire</button>${neighbors.moiPionnier && !n.pionnier ? `<button class="mini" data-invite="${n.id}" data-nom="${esc(n.prenom)}" type="button" title="Il pourra entrer dans les maisons en 3D pendant 24 h">🏠 Inviter</button>` : ""}</div>`).join("")
         : `<p style="font-size:13px">Tu es le premier joueur de la ville. Invite tes amis à s'inscrire !</p>`);
   const form = wordTo ? `<div class="g-row" style="margin-top:10px;display:block"><b style="font-size:14px">Mot pour ${esc(wordTo.nom)}</b>
       <div class="chips" style="margin:6px 0">${M.modeles.map((t, i) => `<button class="chip" data-tpl="${i}" type="button">${esc(t)}</button>`).join("")}</div>
@@ -1636,6 +1637,7 @@ $("voisins").addEventListener("click", async e => {
   const el = e.target;
   if (el.id === "b-voisins") { el.disabled = true; try { neighbors = await call("/api/voisins", {}); renderNeighbors(state); } catch (err) { toast(err.message); el.disabled = false; } return; }
   const w = el.closest("[data-write],[data-reply]"); if (w) { wordTo = { id: w.dataset.write || w.dataset.reply, nom: w.dataset.nom }; renderNeighbors(state); setTimeout(() => $("w-text") && $("w-text").focus(), 50); return; }
+  const iv = el.closest("[data-invite]"); if (iv) { iv.disabled = true; try { const v = await call("/api/inviter", { vers: iv.dataset.invite }); render(v); toast(`${v.inviteA || iv.dataset.nom} est invité chez toi pendant 24 h : il peut entrer dans les maisons en 3D.`); iv.textContent = "✓ Invité"; } catch (err) { toast(err.message); iv.disabled = false; } return; }
   const tp = el.closest("[data-tpl]"); if (tp) { $("w-text").value = state.mots.modeles[+tp.dataset.tpl]; return; }
   if (el.id === "b-cancel-word") { wordTo = null; renderNeighbors(state); return; }
   if (el.id === "b-send-word") { const to = wordTo; el.disabled = true; try { const v = await call("/api/mot", { vers: to.id, texte: $("w-text").value }); wordTo = null; render(v); toast(`Mot envoyé à ${v.envoyeA || to.nom}.`); } catch (err) { toast(err.message); el.disabled = false; } return; }
