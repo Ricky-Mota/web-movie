@@ -476,3 +476,13 @@ CREATE TABLE IF NOT EXISTS paie_employes (personnage_id TEXT PRIMARY KEY, entrep
 CREATE INDEX IF NOT EXISTS idx_paie_employes_ent ON paie_employes(entreprise_id);
 -- réussite hybride : une candidature par entreprise et par jour (le même tirage toute la journée)
 CREATE TABLE IF NOT EXISTS candidatures_emploi (personnage_id TEXT NOT NULL, entreprise_id TEXT NOT NULL, jour TEXT NOT NULL, ok INTEGER NOT NULL, score REAL NOT NULL, PRIMARY KEY (personnage_id, entreprise_id, jour));
+
+-- invitations : un pionnier invite un joueur chez lui ; l'invité peut entrer dans les intérieurs pendant 24 h
+CREATE TABLE IF NOT EXISTS invitations (
+  id TEXT PRIMARY KEY,
+  hote_id TEXT NOT NULL,
+  invite_id TEXT NOT NULL,
+  le INTEGER NOT NULL,
+  expire INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS invitations_invite ON invitations (invite_id, expire);

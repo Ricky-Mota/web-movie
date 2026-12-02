@@ -3553,10 +3553,10 @@
   // pionnier ? (les 100 premiers inscrits) : demandé au serveur ; en démo, tout le monde l'est pour essayer
   let PIO = null, pioHint = false;
   function pioneerCheck() {
-    const apply = j => { const was = G && G.pionnier; PIO = j; if (G) G.pionnier = !!j.pionnier;
+    const apply = j => { const was = G && G.pionnier; PIO = j; if (G) G.pionnier = !!(j.pionnier || j.invite);   // pionnier, ou invité par un pionnier (24 h)
       // la réponse du serveur arrive après l'arrivée à la maison : on ouvre alors l'intérieur (sinon il restait dehors, dans la cour)
       if (G && G.pionnier && !was && G.auto && G.auto.phase === "home" && G.auto.mode !== "prison" && !G.room) setTimeout(enterHome, 50);
-      if (G && !j.pionnier && !j.demo && !pioHint) { pioHint = true; setTimeout(() => msg("🏠 L'intérieur des maisons est réservé aux 100 premiers inscrits (🏅 Pionniers). " + (j.noTok ? "Connecte-toi à ton compte pour entrer chez toi." : "Ton personnage reste dans la cour."), 7), 6000); } const b = $("piobadge"); if (b) { b.hidden = !j.pionnier; if (j.pionnier) b.textContent = "🏅 Pionnier" + (j.rang ? " n° " + j.rang : " (démo)"); } };
+      if (G && !j.pionnier && !j.invite && !j.demo && !pioHint) { pioHint = true; setTimeout(() => msg("🏠 L'intérieur des maisons est réservé aux 100 premiers inscrits (🏅 Pionniers) et à leurs invités. " + (j.noTok ? "Connecte-toi à ton compte pour entrer chez toi." : "Ton personnage reste dans la cour."), 7), 6000); } const b = $("piobadge"); if (b) { b.hidden = !(j.pionnier || j.invite); if (j.pionnier) b.textContent = "🏅 Pionnier" + (j.rang ? " n° " + j.rang : " (démo)"); else if (j.invite) b.textContent = "🎟️ Invité de " + j.invite.hote + " jusqu'à " + new Date(j.invite.jusqu).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Kinshasa" }); } };
     if (PIO) return apply(PIO);
     const API = (window.TWO_LIFE_API || "").replace(/\/$/, ""); let tok = null; try { tok = JSON.parse(localStorage.getItem("twolife_token")); } catch (e) { }
     if (!API) return apply({ pionnier: true, demo: true });

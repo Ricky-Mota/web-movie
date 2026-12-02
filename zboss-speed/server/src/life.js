@@ -144,7 +144,7 @@ export const BIRTH_GIFT = (BIRTH_USD - ADMIN_FEE_USD) * 100; // makuta (100 par 
 // Au lancement, toutes les règles s'appliquent : rien n'est gratuit, tout s'achète pour survivre et réussir.
 export const CLOCK = { pause: false };
 export const PRELAUNCH_OK = ["/api/inscription", "/api/connexion", "/api/beta", "/api/support", "/api/paiement/notification", "/api/push/abonner", "/api/push/desabonner",
-  "/api/mots/lus", "/api/resume/vu", "/api/guichet/deposer", "/api/investir", "/api/entreprise/ouvrir", "/api/journal", "/api/voisins", "/api/pensee", "/api/stars", "/api/celebrites"];
+  "/api/mots/lus", "/api/resume/vu", "/api/guichet/deposer", "/api/investir", "/api/entreprise/ouvrir", "/api/journal", "/api/voisins", "/api/pensee", "/api/stars", "/api/celebrites", "/api/inviter"];
 export const PRELAUNCH_TEXT = "Le jeu n'a pas encore commencé : le temps est arrêté jusqu'au lancement. Ton personnage t'attend chez lui. En attendant, tu peux déposer de l'argent, investir ou ouvrir une entreprise.";
 export function prelaunchBlocked(path, method) { return CLOCK.pause && method === "POST" && !path.startsWith("/api/admin/") && !PRELAUNCH_OK.includes(path) ? PRELAUNCH_TEXT : null; }
 
@@ -1950,6 +1950,15 @@ export function celebLive(c, now = Date.now()) {
 export const OFFERING = { minMakuta: 20, maxMakuta: 20000, dimeTaux: .1, dimeJours: 30, metiers: ["pasteur", "grand-pasteur", "chef-chorale"] };
 // les 100 premiers inscrits (« pionniers ») entrent vraiment dans les bâtiments en 3D : pièces meublées, personnel qui sert
 export const PIONEERS = 100;
+// invitations : seuls les pionniers invitent ; l'invité entre dans les intérieurs pendant 24 h (5 invitations par jour au plus)
+export const INVITE = { heures: 24, parJour: 5 };
+export function cannotInvite({ pionnier, self, parJour, invitePionnier }) {
+  if (!pionnier) return "Seuls les Pionniers (les 100 premiers inscrits) peuvent inviter chez eux.";
+  if (self) return "Tu ne peux pas t'inviter toi-même.";
+  if (invitePionnier) return "Ce joueur est déjà Pionnier : il peut entrer partout.";
+  if (parJour >= INVITE.parJour) return `Tu as déjà fait ${INVITE.parJour} invitations aujourd'hui. Réessaie demain.`;
+  return null;
+}
 export const pioneerView = (rang, inscrits) => ({ pionnier: rang > 0 && rang <= PIONEERS, rang, places: Math.max(0, PIONEERS - (inscrits || 0)), max: PIONEERS });
 // comme toute recette : l'église paie l'impôt sur les dons reçus (10 %, retenu à la source et versé au Trésor)
 export const offeringTax = montant => Math.round(montant * TAX.recettes);
