@@ -598,7 +598,7 @@
       G.foot = { x, y, a: player.a, v: 0, t: 0 };
       const hm = HOME(); if (hm) { const n = nearestNode(hm.door.x, hm.door.y), N = nodes[n], m = N.nb[0] ?? n, pt = edgePoint(m, n, Math.min(30, N.w * .22)); player.x = pt.x; player.y = pt.y; player.a = Math.atan2(N.y - nodes[m].y, N.x - nodes[m].x) || 0; }
       // venu d'une fiche célébrité (« aller le voir sur place ») : on arrive devant le lieu
-      let lieu = null; try { lieu = new URLSearchParams(location.search).get("lieu"); } catch (e) { }
+      let lieu = null; try { lieu = new URLSearchParams(location.search).get("lieu"); const pj = new URLSearchParams(location.search).get("pnj"); if (pj) G.forgeGo = pj; } catch (e) { }
       const LP = lieu && PLACES.find(o => o.id === lieu);
       if (LP) { G.foot.x = LP.door.x - LP.nx * 25; G.foot.y = LP.door.y - LP.ny * 25; G.foot.a = Math.atan2(LP.ny, LP.nx); msg("📍 Ton personnage arrive devant : " + LP.nom + ".", 5, "ok"); }
     } else msg("Roule. Les patrouilles te repèrent si tu dépasses 170 km/h devant elles.", 4.5);
@@ -897,6 +897,72 @@
     const mk = PLACES.find(o => o.id === "marche");
     if (mk) { const goods = ["légumes", "poisson salé", "pagnes wax", "fruits", "téléphones", "épices", "chikwangue", "chaussures"]; let k = 0;
       for (const v of [-50, 50]) for (const u of [-120, -40, 40, 120]) { const x = mk.x + mk.ux * u + mk.nx * (v + (v < 0 ? -22 : 22)), y = mk.y + mk.uy * u + mk.ny * (v + (v < 0 ? -22 : 22)); G.peds.push({ x, y, a: Math.atan2(-mk.ny * Math.sign(v), -mk.nx * Math.sign(v)), v: 0, t: rand() * 9, state: "idle", staff: true, market: goods[k++ % goods.length], look: (rand() * 7) | 0, id: ++pedSeq }); } }
+  }
+
+  // ---- PNJ de la Forge de personnages : ils vivent et marchent dans leur quartier (liste window.PNJ_FORGE, fichier server/src/pnj-forge.js)
+  const FORGE_GEO = { "Gombe": [-4.310, 15.300], "Lingwala": [-4.3225, 15.2985], "Barumbu": [-4.315, 15.322], "Kinshasa": [-4.325, 15.309], "Kintambo": [-4.330, 15.270],
+    "Ngaliema": [-4.320, 15.272], "Kasa-Vubu": [-4.336, 15.300], "Kalamu": [-4.342, 15.313], "Matonge": [-4.3355, 15.3105], "Bandalungwa": [-4.342, 15.283],
+    "Ngiri-Ngiri": [-4.345, 15.292], "Limete": [-4.338, 15.335], "Lemba": [-4.383, 15.316], "Matete": [-4.383, 15.343], "Ngaba": [-4.373, 15.318], "Makala": [-4.370, 15.300],
+    "Bumbu": [-4.360, 15.285], "Selembao": [-4.375, 15.280], "Mont-Ngafula": [-4.440, 15.270], "Kisenso": [-4.400, 15.340], "Masina": [-4.385, 15.390], "Ndjili": [-4.400, 15.370],
+    "Kimbanseke": [-4.430, 15.400], "Nsele": [-4.370, 15.500], "Maluku": [-4.200, 15.600] };
+  const FORGE_CAR = { honnete: "honnête", travailleur: "travailleur", genereux: "généreux", courageux: "courageux", patient: "patient", loyal: "loyal", menteur: "menteur",
+    paresseux: "paresseux", avare: "avare", colerique: "colérique", jaloux: "jaloux", ruse: "rusé" };
+  const forgeList = () => (Array.isArray(window.PNJ_FORGE) ? window.PNJ_FORGE : []).filter(p => p && p.pnj && p.prenom && p.id);
+  // centre du quartier sur la carte (communes hors de la carte : au bord de la carte, dans leur direction)
+  function forgeHome(p) {
+    const M = window.ZBOSS_MAP, b = M.bbox, g = FORGE_GEO[p.quartier] || FORGE_GEO.Gombe;
+    const lon = Math.min(b[2] - .004, Math.max(b[0] + .004, g[1])), lat = Math.min(b[3] - .004, Math.max(b[1] + .004, g[0]));
+    return { x: (lon - b[0]) / (b[2] - b[0]) * M.w, y: (b[3] - lat) / (b[3] - b[1]) * M.h };
+  }
+  function forgeIdent(p) {
+    const ten = v => Math.max(1, Math.min(10, Math.round((+v || 50) / 10))), tal = (p.talents || []).filter(t => t && t.discovered).map(t => t.talent);
+    const lines = (p.pensees || []).filter(x => typeof x === "string" && x.trim());
+    return { nom: (p.prenom + " " + (p.nom || "")).trim(), woman: p.sexe === "F", age: Math.max(0, Math.round(+p.age || 30)), commune: p.quartier || "Kinshasa", home: null,
+      metier: p.metier || p.job || "habitant du quartier", car: { t: FORGE_CAR[p.caractere] || p.caractere || "discret", r: lines.length ? lines : ["Mbote !"] },
+      gouts: tal.length ? tal.slice(0, 2) : ["son quartier", "la rumba"], intel: ten(p.happiness), force: ten(p.energy), charisme: ten(50 + (+p.rep || 0) / 2),
+      forte: tal.length ? "talent pour " + tal[0] : "connaît tout le monde", faible: "garde ses secrets" };
+  }
+  function forgeSpawn(p, H) {
+    const ids = nodesNear(H.x, H.y, 600).filter(i => nodes[i].nb.length);
+    for (let k = 0; k < 16 && ids.length; k++) {
+      const n = ids[(rand() * ids.length) | 0], N = nodes[n], m = N.nb[(rand() * N.nb.length) | 0], M = nodes[m];
+      const dx = M.x - N.x, dy = M.y - N.y, L = Math.hypot(dx, dy) || 1, side = rand() < .5 ? 1 : -1, off = Math.max(N.w, M.w) / 2 + 14, t = rand();
+      const x = N.x + dx * t - dy / L * off * side, y = N.y + dy * t + dx / L * off * side;
+      if (walkBlocked(x, y) || groundAt(x, y) === 1) continue;
+      let h = 0; for (const c of String(p.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+      const q = { x, y, a: Math.atan2(dy, dx), from: n, to: m, side, off, v: 10, t: rand() * 9, state: "walk", st: 0, look: h % 7, id: ++pedSeq,
+        forge: p.id, fem: p.sexe === "F", forgePal: p.apparence && Array.isArray(p.apparence.palette) ? p.apparence.palette : null, forgeAt: H, idn: forgeIdent(p) };
+      G.peds.push(q); return q;
+    }
+    return null;
+  }
+  function forgeTick() {
+    const f = G.foot || G.player; if (!f || !window.ZBOSS_MAP) return;
+    const L = forgeList(); if (!L.length) return;
+    if (!G.forgeCd) G.forgeCd = {};
+    if (G.forgeGo !== undefined) {   // venu de « Ma vie » (jouer.html?pnj=…) : on arrive à côté du PNJ
+      const p = L.find(o => o.id === G.forgeGo); G.forgeGo = undefined;
+      if (p && G.foot) {
+        G.peds.forEach(o => { if (o.forge === p.id) o.gone = true; });
+        const q = forgeSpawn(p, forgeHome(p));
+        if (q) { q.state = "idle"; q.v = 0; for (const d of [40, -40, 60, -60]) { const x = q.x + Math.cos(q.a) * d, y = q.y + Math.sin(q.a) * d; if (!walkBlocked(x, y)) { G.foot.x = x; G.foot.y = y; G.foot.a = Math.atan2(q.y - y, q.x - x); break; } }
+          setTimeout(() => { q.state = "walk"; q.v = 10; }, 12000);
+          msg("⭐ Te voici à " + (p.quartier || "Kinshasa") + ", à côté de " + q.idn.nom + ". Approche-toi et parle-lui.", 6, "ok"); }
+        G.forgeCd[p.id] = G.t + 5; G.forgeView = G.t + 5;
+      }
+    }
+    if (G.forgeView > G.t && G.room && !G.room.watch) closeRoom();   // on regarde la rue, pas l'intérieur de la maison
+    for (const p of L) {
+      const H = forgeHome(p), q = G.peds.find(o => o.forge === p.id && !o.gone);
+      if (!q) {
+        if (Math.hypot(H.x - f.x, H.y - f.y) < 1500 && !(G.forgeCd[p.id] > G.t)) {
+          G.forgeCd[p.id] = G.t + 5; const n = forgeSpawn(p, H);
+          if (n && Math.hypot(n.x - f.x, n.y - f.y) < 1000) msg("⭐ " + n.idn.nom + " se promène dans son quartier.", 3, "ok");
+        }
+        continue;
+      }
+      if (!q.route && !q.chat && Math.hypot(q.x - H.x, q.y - H.y) > 450) { const path = findPath(q.to, nearestNode(H.x, H.y)); if (path && path.length > 1) q.route = path.slice(1); }
+    }
   }
   function spawnPed(anywhere) {
     const f = G.foot || G.player, ids = nodesNear(f.x, f.y, 1500).filter(i => nodes[i].nb.length);
@@ -1223,14 +1289,14 @@
     const wasPaused = G.paused; G.paused = true;
     const d = document.createElement("div"); d.id = "pedpanel"; d.className = "bureau";
     d.innerHTML = `<div class="bureau-box" role="dialog" aria-modal="true" aria-labelledby="pp-t"><button type="button" class="bureau-x" aria-label="Fermer">✕</button>
-      <p class="bureau-k">${q.cop ? "🚓 Police nationale" : known ? "🤝 " + relLevel(known.fois + 1) : "👋 Nouvelle rencontre"}</p><h2 id="pp-t">${esc(I.nom)}, ${I.age} ans</h2>
+      <p class="bureau-k">${q.forge ? "⭐ Personnage de la Forge · " : ""}${q.cop ? "🚓 Police nationale" : known ? "🤝 " + relLevel(known.fois + 1) : "👋 Nouvelle rencontre"}</p><h2 id="pp-t">${esc(I.nom)}, ${I.age} ans</h2>
       <p class="pp-say">« ${esc(reply)} »</p>
       <div class="pp-grid"><p><b>Métier</b><br>${esc(I.metier)}</p><p><b>Chez soi</b><br>${esc(I.commune)}${dist !== null ? ` · à ${dist.toString().replace(".", ",")} km d'ici` : ""}</p>
       <p><b>Caractère</b><br>${esc(I.car.t)}</p><p><b>Aime</b><br>${esc(I.gouts.join(" et "))}</p>
       <p><b>Point fort</b><br>${esc(I.forte)}</p><p><b>Point faible</b><br>${esc(I.faible)}</p></div>
       ${bar(I.intel, "Intelligence")}${bar(I.force, "Force")}${bar(I.charisme, "Charisme")}
       ${!q.tourist && I.home ? '<p style="margin-top:12px"><button type="button" class="btn btn-primary pp-home">🏠 Voir sa maison</button></p>' : ""}
-      <p style="font-size:12px;opacity:.7;margin-top:12px">Habitant non joueur. Les personnages des vrais joueurs auront aussi leur fiche, avec leurs talents découverts.</p></div>`;
+      <p style="font-size:12px;opacity:.7;margin-top:12px">${q.forge ? "Personnage non joueur créé avec la Forge de personnages. Il vit et se promène dans son quartier." : "Habitant non joueur. Les personnages des vrais joueurs auront aussi leur fiche, avec leurs talents découverts."}</p></div>`;
     document.body.appendChild(d);
     const close = () => { d.remove(); if (G) G.paused = wasPaused; };
     d.querySelector(".bureau-x").onclick = close; d.addEventListener("click", e => { if (e.target === d) close(); });
@@ -2496,7 +2562,7 @@
   function taxiLife(dt) {
     const f = G.foot || G.player;
     if (rand() < dt * .08) {
-      const cand = G.peds.filter(q => !q.staff && !q.cop && !q.bus && !q.goIn && !q.emerge && !q.hail && !q.enter && !q.chat && !q.vendor && q.state === "walk" && Math.hypot(q.x - f.x, q.y - f.y) < 700);
+      const cand = G.peds.filter(q => !q.forge && !q.staff && !q.cop && !q.bus && !q.goIn && !q.emerge && !q.hail && !q.enter && !q.chat && !q.vendor && q.state === "walk" && Math.hypot(q.x - f.x, q.y - f.y) < 700);
       const q = cand[(rand() * cand.length) | 0]; if (q && G.peds.filter(p => p.hail).length < 3) { q.hail = { t: 0 }; q.state = "idle"; }
     }
     for (const q of G.peds) {
@@ -3181,7 +3247,7 @@
       insideBtn();
       lifeUpdate();
       // le soir, les habitants rentrent chez eux
-      if (G.hour >= 17 && G.hour < 23) for (const q of G.peds) if (!q.staff && !q.route && !q.enter && !q.chat && !q.cop && q.state === "walk" && rand() < dt * .012) planHome(q);
+      if (G.hour >= 17 && G.hour < 23) for (const q of G.peds) if (!q.forge && !q.staff && !q.route && !q.enter && !q.chat && !q.cop && q.state === "walk" && rand() < dt * .012) planHome(q);
     }
 
     G.seen = false;
@@ -3232,7 +3298,8 @@
     G.peds = G.peds.filter(q => !q.gone && (q.staff || Math.hypot(q.x - fc.x, q.y - fc.y) < 1900));
     const nPed = Math.round(PED_N * dn), walkers = G.peds.filter(q => !q.staff);
     for (let k = walkers.length; k < nPed; k++) spawnPed(false);
-    if (walkers.length > nPed + 3) { const q = walkers.find(q => !q.route && !q.enter && !q.bus && !q.goIn && !q.hail && !q.emerge && Math.hypot(q.x - fc.x, q.y - fc.y) > 700); if (q) planHome(q); if (q && !q.route) q.gone = true; }
+    if (walkers.length > nPed + 3) { const q = walkers.find(q => !q.forge && !q.route && !q.enter && !q.bus && !q.goIn && !q.hail && !q.emerge && Math.hypot(q.x - fc.x, q.y - fc.y) > 700); if (q) planHome(q); if (q && !q.route) q.gone = true; }
+    forgeTick();
     G.peds.forEach(q => pedStep(q, dt, near));
     resolveBodies(near.concat(pk));
     updatePrompt();
