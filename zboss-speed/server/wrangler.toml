@@ -8,6 +8,11 @@ main = "src/index.js"
 compatibility_date = "2025-06-01"
 # garde les variables saisies dans le tableau de bord Cloudflare (ADMIN_EMAILS) à chaque déploiement
 keep_vars = true
+# domaine du jeu (acheté chez Cloudflare) : relié au Worker à chaque déploiement, certificat HTTPS automatique
+routes = [
+  { pattern = "naitrekin.com", custom_domain = true },
+  { pattern = "www.naitrekin.com", custom_domain = true }
+]
 
 # le même Worker sert le site (vie.html, admin.html, la ville en 3D...) et l'API du jeu
 [assets]
