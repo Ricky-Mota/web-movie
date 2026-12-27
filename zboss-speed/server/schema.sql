@@ -476,3 +476,11 @@ CREATE TABLE IF NOT EXISTS paie_employes (personnage_id TEXT PRIMARY KEY, entrep
 CREATE INDEX IF NOT EXISTS idx_paie_employes_ent ON paie_employes(entreprise_id);
 -- réussite hybride : une candidature par entreprise et par jour (le même tirage toute la journée)
 CREATE TABLE IF NOT EXISTS candidatures_emploi (personnage_id TEXT NOT NULL, entreprise_id TEXT NOT NULL, jour TEXT NOT NULL, ok INTEGER NOT NULL, score REAL NOT NULL, PRIMARY KEY (personnage_id, entreprise_id, jour));
+
+-- Anti-abus (audit 2026-12-27) : essais de connexion, inscriptions et formulaires, gardés 24 h.
+-- La clé contient l'e-mail ou un condensé de l'adresse IP (jamais l'adresse IP en clair).
+CREATE TABLE IF NOT EXISTS essais (
+  cle TEXT NOT NULL,
+  le INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS essais_cle_le ON essais (cle, le);

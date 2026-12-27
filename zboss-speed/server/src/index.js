@@ -70,6 +70,21 @@ async function hashPassword(pass, saltHex) {
   return { hash: hex(bits), salt: hex(salt) };
 }
 
+// ---------------------------------------------------------------- anti-abus (audit 2026-12-27)
+// compte les essais par clé (e-mail, adresse IP hachée) sur une fenêtre de temps, dans la table essais
+const MAX_BODY = 100 * 1024;      // corps de requête accepté (100 Ko)
+const PASS_MAX = 200;              // au-delà, le calcul PBKDF2 servirait à ralentir le serveur
+async function ipKey(req) {
+  const ip = req.headers.get("CF-Connecting-IP") || req.headers.get("X-Forwarded-For") || "inconnue";
+  const d = await crypto.subtle.digest("SHA-256", enc.encode("naitre-ip:" + ip));
+  return hex(d).slice(0, 24);   // l'adresse IP n'est jamais gardée en clair
+}
+async function tooMany(db, key, max, windowMs, now) {
+  try { const r = await db.prepare(`SELECT COUNT(*) AS n FROM essais WHERE cle = ? AND le > ?`).bind(key, now - windowMs).first(); return !!r && r.n >= max; }
+  catch (e) { console.error(e); return false; }   // table absente : on ne bloque pas le jeu
+}
+async function noteTry(db, key, now) { try { await db.prepare(`INSERT INTO essais (cle, le) VALUES (?, ?)`).bind(key, now).run(); } catch (e) { console.error(e); } }
+
 function sameText(a, b) {
   if (a.length !== b.length) return false;
   let d = 0;
@@ -88,7 +103,7 @@ function cors(env, req) {
     "Vary": "Origin",
   };
 }
-const json = (h, status, body) => new Response(JSON.stringify(body), { status, headers: { ...h, "Content-Type": "application/json; charset=utf-8" } });
+const json = (h, status, body) => new Response(JSON.stringify(body), { status, headers: { ...h, "Content-Type": "application/json; charset=utf-8", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } });
 const fail = (h, status, message) => json(h, status, { erreur: message });
 
 // ---------------------------------------------------------------- naissance
@@ -1092,7 +1107,8 @@ async function createAccount(db, body, now, offer, fondateur) {
   const email = String(body.email || "").trim().toLowerCase();
   const pseudo = String(body.pseudo || "").trim().slice(0, 40);
   const pass = String(body.motdepasse || "");
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: [400, "Adresse e-mail invalide."] };
+  if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: [400, "Adresse e-mail invalide."] };
+  if (pass.length > PASS_MAX) return { error: [400, `Le mot de passe doit faire au plus ${PASS_MAX} caractères.`] };
   if (pseudo.length < 2) return { error: [400, "Choisis un pseudo d'au moins 2 caractères."] };
   if (pass.length < 8) return { error: [400, "Le mot de passe doit faire au moins 8 caractères."] };
   if (await db.prepare(`SELECT 1 FROM comptes WHERE email = ?`).bind(email).first()) return { error: [409, "Un compte existe déjà avec cette adresse."] };
@@ -1150,6 +1166,7 @@ const worker = {
   // toutes les 15 minutes (Cron Trigger gratuit) : les personnages suivent leurs consignes, même joueur déconnecté
   async scheduled(event, env, ctx) {
     const db = env.DB, now = Date.now();
+    try { await db.prepare(`DELETE FROM essais WHERE le < ?`).bind(now - 864e5).run(); } catch (e) { console.error(e); }   // anti-abus : on oublie après 24 h
     await loadSettings(db, now, true);
     // jeu pas encore lancé : le temps est arrêté, aucune règle ne s'applique encore
     if (CLOCK.pause) { try { await freezeTime(db, now); } catch (e) { console.error(e); } return; }
@@ -1214,7 +1231,13 @@ const worker = {
     // notification signée de la passerelle de paiement (corps brut, pas de session joueur)
     if (url.pathname === "/api/paiement/notification" && req.method === "POST") return paymentNotice(env, req, h);
     let body = {};
-    if (req.method === "POST") { try { body = await req.json(); } catch (e) { return fail(h, 400, "Requête illisible."); } }
+    if (req.method === "POST") {
+      if (+(req.headers.get("Content-Length") || 0) > MAX_BODY) return fail(h, 413, "Requête trop grande.");
+      let raw = ""; try { raw = await req.text(); } catch (e) { return fail(h, 400, "Requête illisible."); }
+      if (raw.length > MAX_BODY) return fail(h, 413, "Requête trop grande.");
+      try { body = raw ? JSON.parse(raw) : {}; } catch (e) { return fail(h, 400, "Requête illisible."); }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return fail(h, 400, "Requête illisible.");
+    }
 
     try {
       if (url.pathname === "/api/sante") return json(h, 200, { ok: true, jeu: "Naître à Kinshasa" });
@@ -1223,6 +1246,15 @@ const worker = {
 
       if (url.pathname === "/api/push/cle" && req.method === "GET") return json(h, 200, { cle: (await vapidKeys(env, db)).publique });
       // site servi par ce Worker : config.js pointe vers l'API du même domaine (mode réel, pas démo)
+      // référencement : plan du site et robots.txt écrits avec le vrai domaine (adresses absolues)
+      if (url.pathname === "/sitemap.xml") {
+        const pages = [["/", "1.0", "weekly"], ["/vie.html", "0.8", "weekly"], ["/jouer.html", "0.8", "weekly"], ["/celebrites.html", "0.6", "monthly"], ["/confidentialite.html", "0.3", "yearly"]];
+        const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+          + pages.map(([p, pr, f]) => `  <url><loc>${url.origin}${p}</loc><changefreq>${f}</changefreq><priority>${pr}</priority></url>`).join("\n") + "\n</urlset>\n";
+        return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+      }
+      if (url.pathname === "/robots.txt") return new Response(`User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /crm.html\nDisallow: /api/\n\nSitemap: ${url.origin}/sitemap.xml\n`,
+        { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
       if (url.pathname === "/config.js") return new Response(`// Naître à Kinshasa : configuration générée par le serveur\nwindow.ZBOSS_CONFIG = { SUPABASE_URL: "", SUPABASE_ANON_KEY: "" };\nwindow.TWO_LIFE_API = ${JSON.stringify(url.origin)};\n`,
         { headers: { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-cache" } });
       if (url.pathname === "/api/lancement" && req.method === "GET") return json(h, 200, await launch(db));
@@ -1261,6 +1293,11 @@ const worker = {
       // liste d'attente bêta : formulaire public de l'accueil (pas de compte nécessaire)
       if (url.pathname === "/api/beta" && req.method === "POST") {
         const t = v => String(v ?? "").trim();
+        // champ piège invisible : un humain le laisse vide, un robot le remplit (on fait semblant d'accepter)
+        if (t(body.site_web)) return json(h, 201, { ok: true });
+        const ipb = "beta:" + await ipKey(req);
+        if (await tooMany(db, ipb, 5, 36e5, now)) return fail(h, 429, "Trop d'inscriptions depuis cette connexion. Réessaie dans une heure.");
+        await noteTry(db, ipb, now);
         const pseudo = t(body.pseudo).slice(0, 40), email = t(body.email).toLowerCase();
         if (pseudo.length < 2) return fail(h, 400, "Choisis un pseudo d'au moins 2 caractères.");
         if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(h, 400, "Cette adresse e-mail ne semble pas valide.");
@@ -1274,7 +1311,11 @@ const worker = {
       if (url.pathname === "/api/support" && req.method === "POST") {
         const t = v => String(v ?? "").trim();
         const message = t(body.message).slice(0, 2000), email = t(body.email).toLowerCase().slice(0, 254);
+        if (t(body.site_web)) return json(h, 201, { ok: true });
         if (message.length < 5) return fail(h, 400, "Écris quelques mots sur ton problème.");
+        const ips = "support:" + await ipKey(req);
+        if (await tooMany(db, ips, 10, 36e5, now)) return fail(h, 429, "Tu as déjà envoyé beaucoup de demandes. Réessaie dans une heure.");
+        await noteTry(db, ips, now);
         if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(h, 400, "Cette adresse e-mail ne semble pas valide.");
         const c = await auth(db, req, now);
         const recent = await db.prepare(`SELECT COUNT(*) AS n FROM support_demandes WHERE cree_le > ? AND (email = ? OR compte_id = ?)`).bind(now - 36e5, email || "-", c ? c.id : "-").first();
@@ -1285,6 +1326,10 @@ const worker = {
       }
 
       if (url.pathname === "/api/inscription" && req.method === "POST") {
+        if (String(body.site_web || "").trim()) return fail(h, 400, "Inscription refusée.");
+        const ipi = "signup:" + await ipKey(req);
+        if (await tooMany(db, ipi, 5, 36e5, now)) return fail(h, 429, "Trop de comptes créés depuis cette connexion. Réessaie dans une heure.");
+        await noteTry(db, ipi, now);
         const L = await launch(db);
         if (!L.demarre && !canSignupBeforeLaunch(body.formule) && !isAdmin(env, { email: String(body.email || "").trim().toLowerCase() })) {
           const miss = L.conditions.filter(c => !c.ok).map(c => `${c.label.toLowerCase()} : ${c.actuel}/${c.min}`).join(", ");
@@ -1299,11 +1344,16 @@ const worker = {
       }
 
       if (url.pathname === "/api/connexion" && req.method === "POST") {
-        const email = String(body.email || "").trim().toLowerCase();
+        const email = String(body.email || "").trim().toLowerCase().slice(0, 254), pass = String(body.motdepasse || "");
+        // force brute : 10 échecs par compte ou 30 par connexion en 15 minutes, puis pause
+        const kE = "login:" + email, kI = "loginip:" + await ipKey(req);
+        if (await tooMany(db, kE, 10, 9e5, now) || await tooMany(db, kI, 30, 9e5, now)) return fail(h, 429, "Trop d'essais de connexion. Attends 15 minutes avant de réessayer.");
+        const bad = async () => { await noteTry(db, kE, now); await noteTry(db, kI, now); return fail(h, 401, "E-mail ou mot de passe incorrect."); };
+        if (!email || pass.length > PASS_MAX) return bad();
         const c = await db.prepare(`SELECT * FROM comptes WHERE email = ?`).bind(email).first();
-        if (!c) return fail(h, 401, "E-mail ou mot de passe incorrect.");
-        const { hash } = await hashPassword(String(body.motdepasse || ""), c.pass_salt);
-        if (!sameText(hash, c.pass_hash)) return fail(h, 401, "E-mail ou mot de passe incorrect.");
+        if (!c) return bad();
+        const { hash } = await hashPassword(pass, c.pass_salt);
+        if (!sameText(hash, c.pass_hash)) return bad();
         const token = await newSession(db, c.id, now);
         await checkDeath(env, db, c.vie_id, now);
         const chc = await loadCharacter(db, c.vie_id);

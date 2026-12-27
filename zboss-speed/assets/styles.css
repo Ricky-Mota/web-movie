@@ -233,3 +233,22 @@ footer a { color: var(--muted); }
 /* rendus 3D des voitures */
 .car-img { width: 100%; height: auto; }
 .car-img.car-34 { aspect-ratio: 16 / 7; object-fit: contain; filter: drop-shadow(0 10px 14px rgba(0,0,0,.45)); }
+
+/* Audit 2026-12-27 : tout tient dans l'écran, bouton principal visible sans défiler */
+@media (min-width: 981px) and (max-width: 1440px) {
+  .nav ul li:nth-child(n+4) { display: none; }
+  .nav ul li:nth-child(3) { margin-right: 0; padding-right: 0; border-right: 0; }
+}
+.hero h1 { font-size: clamp(34px, min(9vw, 10.5svh), 112px); }
+@media (max-height: 860px), (max-width: 520px) { .hero .lead-more { display: none; } }
+@media (max-height: 860px) and (min-width: 981px) { .hero { padding-top: 96px; padding-bottom: 96px; } .hero p.lead { margin-bottom: 22px; } }
+@media (max-width: 520px) {
+  .hero { padding-bottom: 84px; }
+  .hero h1 { font-size: clamp(32px, 10.5vw, 56px); margin: 12px 0; }
+  .hero p.lead { font-size: 16px; margin-bottom: 20px; }
+  .hero .tag { font-size: 10px; letter-spacing: .08em; }
+}
+@media (max-width: 380px) {
+  .wordmark { font-size: 16px; } .wordmark small { font-size: 9px; letter-spacing: .1em; }
+  .nav .wrap { gap: 10px; }
+}

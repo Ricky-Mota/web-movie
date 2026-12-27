@@ -13,3 +13,9 @@
   for = "/crm.html"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/admin.html"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+# Les autres en-têtes de sécurité (CSP, HSTS…) sont dans le fichier _headers, lu aussi par Netlify.

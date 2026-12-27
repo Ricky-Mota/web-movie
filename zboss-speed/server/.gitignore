@@ -1,3 +1,6 @@
 node_modules/
 .wrangler/
 .dev.vars
+
+# sauvegardes de la base (contiennent des e-mails)
+sauvegarde-*.sql

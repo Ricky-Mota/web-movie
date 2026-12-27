@@ -53,6 +53,7 @@
         newsletter: !!s.newsletter,
         source: s.source || "landing",
       };
+      const trap = String(s.site_web || "");
       if (demo) {
         const rows = lsGet(LS_ROWS, []);
         if (rows.some(r => r.email === row.email)) { const e = new Error("duplicate"); e.code = "23505"; throw e; }
@@ -61,7 +62,7 @@
         return;
       }
       if (LIFE) {
-        const res = await fetch(LIFE + "/api/beta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(row) });
+        const res = await fetch(LIFE + "/api/beta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...row, site_web: trap }) });
         if (!res.ok) { const j = await res.json().catch(() => ({})); const e = new Error(j.erreur || res.statusText); e.status = res.status; throw e; }
         return;
       }

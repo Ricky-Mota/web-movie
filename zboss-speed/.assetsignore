@@ -6,6 +6,7 @@ server/src/*
 !server/src/life.js
 docs
 shots
+audit
 supabase
 tools
 netlify.toml

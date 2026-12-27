@@ -11,4 +11,8 @@ window.ZBOSS_CONFIG = {
 
 // 2 Life — adresse du serveur du jeu (Cloudflare Worker, voir server/wrangler.toml).
 // Vide = mode démo : la vie du personnage est simulée dans le navigateur.
-window.TWO_LIFE_API = "";   // ex. "https://two-life-api.<ton-compte>.workers.dev"
+window.TWO_LIFE_API = "";
+
+// Mesure d'audience Cloudflare Web Analytics (sans cookie), chargée seulement après « Accepter » dans le bandeau.
+// Colle ici le jeton du site (tableau de bord Cloudflare > Web Analytics). Vide = aucune mesure.
+window.ZBOSS_ANALYTICS_TOKEN = "";   // ex. "https://two-life-api.<ton-compte>.workers.dev"
