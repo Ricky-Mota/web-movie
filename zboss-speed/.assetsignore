@@ -4,8 +4,10 @@ server/*
 !server/src
 server/src/*
 !server/src/life.js
+!server/src/pnj-forge.js
 docs
 shots
+audit
 supabase
 tools
 netlify.toml

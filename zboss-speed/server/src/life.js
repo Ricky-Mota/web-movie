@@ -4,6 +4,7 @@
 // ---------------------------------------------------------------- le temps
 // Enfance (0 à 18 ans) en environ 6 mois réels, puis vie adulte lente :
 // on devient vieux (65 ans) après environ 10 ans de jeu réel.
+import { PNJ_FORGE } from "./pnj-forge.js";
 export const DAY = 864e5;
 export const CHILD_YEARS = 18;
 export const CHILD_REAL_DAYS = 182;
@@ -1463,8 +1464,19 @@ export function cannotSendWord(texte, sentToday, toSelf) {
 export function neighborView(n, now = Date.now()) {
   const age = ageYears(n.ne_le, now);
   return { id: n.id, prenom: n.prenom, nom: n.nom, sexe: n.sexe, pseudo: n.pseudo || null, quartier: n.quartier, age: Math.floor(age), etape: stageOf(age).label,
-    metier: n.metier ? (JOBS.find(j => j.id === n.metier) || {}).nom || n.metier : null, reputation: repLabel(n.reputation || 0), memeCommune: !!n.memeCommune, pionnier: n.rang > 0 && n.rang <= PIONEERS };
+    metier: n.metier ? (JOBS.find(j => j.id === n.metier) || {}).nom || n.metier : null, reputation: repLabel(n.reputation || 0), memeCommune: !!n.memeCommune, pionnier: n.rang > 0 && n.rang <= PIONEERS,
+    pnj: !!n.pnj, replique: n.pnj ? forgeLine(n, now) : null };
 }
+
+// ---------------------------------------------------------------- PNJ de la Forge de personnages
+// Les PNJ exportés par la Forge deviennent des voisins. Leur réplique change chaque jour.
+export { PNJ_FORGE };
+export function forgeNeighbors(quartier, now = Date.now()) {
+  return PNJ_FORGE.filter(p => p && p.pnj && p.prenom).map(p => ({ id: p.id, prenom: p.prenom, nom: p.nom || "", sexe: p.sexe === "F" ? "F" : "M", pseudo: null,
+    quartier: p.quartier || null, ne_le: now - realMsUntil(0, Math.max(0, +p.age || 25) + 0.02, 0), metier: p.metier || p.job || null, reputation: +p.rep || 0,
+    memeCommune: !!quartier && p.quartier === quartier, pnj: true, pensees: Array.isArray(p.pensees) ? p.pensees.slice(0, 6) : [] }));
+}
+export function forgeLine(n, now = Date.now()) { const L = n.pensees || []; return L.length ? L[hashStr(dayKey(now) + n.id) % L.length] : "Mbote !"; }
 
 // ---------------------------------------------------------------- annonces payantes des commerçants partenaires
 // Comme dans la vraie vie : le commerçant paie (hors jeu pour l'instant), l'administrateur publie l'annonce.

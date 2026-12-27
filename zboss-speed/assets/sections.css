@@ -161,3 +161,6 @@
 .city.open { border-color: rgba(255,90,31,.45); }
 .scene.active .heat-steps span { animation-name: stepOn; }
 @keyframes stepOn { to { color: #fff; border-color: var(--accent, #ff5a1f); background: rgba(255,90,31,.25); } }
+
+/* Audit 2026-12-27 : commandes de la bande-annonce sur petit écran */
+@media (max-width: 420px) { .controls { flex-wrap: wrap; gap: 8px; } .progress { flex-basis: 100%; order: 3; } .tcode { min-width: 0; } }

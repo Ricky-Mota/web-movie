@@ -12,7 +12,9 @@ keep_vars = true
 # le même Worker sert le site (vie.html, admin.html, la ville en 3D...) et l'API du jeu
 [assets]
 directory = "../"
-run_worker_first = ["/api/*", "/config.js"]
+run_worker_first = ["/api/*", "/config.js", "/sitemap.xml", "/robots.txt"]
+# page 404 personnalisée (404.html) pour toute adresse inconnue
+not_found_handling = "404-page"
 
 [vars]
 # adresses autorisées à appeler l'API, séparées par des virgules ("*" = toutes)

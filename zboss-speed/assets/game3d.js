@@ -1029,7 +1029,17 @@
   const SAT_TOP = ["#f4f4f2", "#f59e0b", "#e11d48", "#22c55e", "#0ea5e9", "#a855f7", "#111827", "#facc15"];
   const SAT_LOW = ["#1e3a5f", "#2b4c7e", "#d6d3d1", "#111827", "#4b3621"];
   const PLAYER_TOP = ["#ff5a1f", "#f4f4f2", "#1e3a8a", "#0f766e", "#b91c1c", "#f59e0b", "#7c3aed", "#14532d"];
-  const pedLook = q => {
+  // PNJ de la Forge : les couleurs de sa fiche (palette) habillent le personnage
+  function forgeLook(q, L) {
+    if (!q.forgePal || !L || L.forgeDone || L.cop) return L;
+    const P = q.forgePal.filter(c => /^#[0-9a-f]{6}$/i.test(c)); if (!P.length) return L;
+    L.top = new THREE.Color(P[0]); L.low = new THREE.Color(P[1] || P[0]); if (L.woman) L.wrap = new THREE.Color(P[2] || P[0]);
+    const lin = c => c && c.clone().convertSRGBToLinear();
+    L.fb = Object.assign({}, L.fb, { top: lin(L.top), low: lin(L.low), wrap: L.wrap ? lin(L.wrap) : null });
+    L.forgeDone = true; return L;
+  }
+  const pedLook = q => forgeLook(q, pedLook0(q));
+  const pedLook0 = q => {
     if (q.lookC && q.lookDay === LOOK_DAY) return q.lookC;
     q.lookDay = LOOK_DAY;
     if (q.lookSeed === undefined) q.lookSeed = ((q.look || 0) * 2654435761 + (q.staff ? 99 : 0) + Math.floor((q.x0 || q.x || 0) * 7)) >>> 0;   // fixé une fois : le corps ne change pas quand il se déplace
@@ -1453,7 +1463,14 @@
       let t = TAGS.get(o.id); if (!t) { t = tagSprite(o); TAGS.set(o.id, t); }
       t.visible = true; t.position.set(q.x * S, o.m === "auto" ? 2.6 : 2.35, q.y * S); live.add(o.id);
     }
-    for (const [id, t] of TAGS) if (!live.has(id)) { if ((G.others || []).some(o => o.id === id)) t.visible = false; else { scene.remove(t); t.material.map.dispose(); t.material.dispose(); TAGS.delete(id); } }
+    // PNJ de la Forge : étiquette dorée avec leur prénom
+    for (const q of G.peds || []) {
+      if (!q.forge || q.gone || q.enter) continue;
+      const id = "forge:" + q.forge, d = Math.hypot(q.x * S - camX, q.y * S - camZ); if (d > 60) continue;
+      let t = TAGS.get(id); if (!t) { t = tagSprite({ id, nom: (q.idn && q.idn.nom || "PNJ").split(" ")[0] + " · PNJ", pio: true }); TAGS.set(id, t); }
+      t.visible = true; t.position.set(q.x * S, 2.35, q.y * S); live.add(id);
+    }
+    for (const [id, t] of TAGS) if (!live.has(id)) { if ((G.others || []).some(o => o.id === id) || (String(id).startsWith("forge:") && (G.peds || []).some(q => "forge:" + q.forge === id && !q.gone))) t.visible = false; else { scene.remove(t); t.material.map.dispose(); t.material.dispose(); TAGS.delete(id); } }
   }
   function updateBubbles(G) {
     const f = G.room ? { x: G.room.ox, y: G.room.oy } : G.foot || G.player; let n = 0;

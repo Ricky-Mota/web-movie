@@ -7,7 +7,7 @@ create table if not exists public.beta_signups (
   pseudo      text not null check (char_length(pseudo) between 2 and 40),
   email       text not null unique check (email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' and char_length(email) <= 254),
   country     text check (char_length(country) <= 60),
-  platform    text check (platform in ('PC', 'PlayStation', 'Xbox', 'Autre')),
+  platform    text check (platform in ('Android', 'iPhone', 'PC', 'PlayStation', 'Xbox', 'Autre')),
   newsletter  boolean not null default false,
   source      text check (char_length(source) <= 60),
   status      text not null default 'nouveau'
@@ -69,3 +69,7 @@ grant select, insert, update, delete on public.beta_signups to authenticated;
 
 -- ÉTAPE FINALE : remplace par ton e-mail (celui du compte créé dans Authentication > Users)
 -- insert into public.admins (email) values ('ton-email@exemple.com');
+
+-- Correctif audit 2026-12-27 : le formulaire propose Android et iPhone. Sur une base déjà créée, lancer aussi :
+alter table public.beta_signups drop constraint if exists beta_signups_platform_check;
+alter table public.beta_signups add constraint beta_signups_platform_check check (platform in ('Android', 'iPhone', 'PC', 'PlayStation', 'Xbox', 'Autre'));
