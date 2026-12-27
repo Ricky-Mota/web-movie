@@ -2,7 +2,7 @@
 // simule la même vie dans le navigateur (mode démo).
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity, needsAt, newIdentity, BIRTH_GIFT,
-  SHOP, homeConso, cannotBuy, ownVehicle, opportunities, BIKE_ENERGY, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, WITHDRAW_FEE, walletInfo, birthShiftMs, shopView, familyOf, JOBS, payFor, cannotWork, workView, SHIFT_ENERGY, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, STUDY_ENERGY, SUPPORT_PER_DAY, HOST_MIN_AGE, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, TRAFFIC_TICKETS, trafficTicket, permitStatus, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, resultLine, OPERATORS, RECHARGES, CALL, stateView, supportDue, unpaidEffect, familyShare, FIRST_NAMES,
+  SHOP, homeConso, cannotBuy, ownVehicle, opportunities, BIKE_ENERGY, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, WITHDRAW_FEE, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, DAY, walletInfo, birthShiftMs, shopView, familyOf, JOBS, payFor, cannotWork, workView, SHIFT_ENERGY, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, STUDY_ENERGY, SUPPORT_PER_DAY, HOST_MIN_AGE, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, TRAFFIC_TICKETS, trafficTicket, permitStatus, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, resultLine, OPERATORS, RECHARGES, CALL, stateView, supportDue, unpaidEffect, familyShare, FIRST_NAMES,
   describeAction, ORDER_DONE, ORDERS, ORDERS_PER_DAY, ORDERS_CHECK_MS, dayKey, ordersToRun, cannotGiveOrder,
   VOTER_MIN_AGE, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, MARRY_MIN_AGE, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEvent, eventMoney, lifeAlbum, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, BAIL, PRISON_HOURS, RECIDIVE, policeView, applySettings, food, drawEntry, classOfWealth, classLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard,
   PAY_METHODS, cannotDeposit, cannotWithdraw, maskPhone, withdrawUsd, COMMUNES, communeView, ROLES, drawRole, roleOf,
@@ -75,6 +75,7 @@ const demo = {
     v.dette = d.dette || 0;
     v.sortie = recoveryPlan({ makuta: d.perso.makuta, energie: d.perso.energy, age: ageYears(d.perso.neLe), blesse: !!d.blessure, prison: inPrison(d.prison), dette: d.dette || 0, lastStreet: d.lastStreet });
     v.campagnes = { maxJours: CAMPAIGN_MAX_DAYS, liste: (d.campagnes || []).filter(x => x.fin > Date.now()) };
+    v.aptitudes = { valeurs: aptitudesAt(d.apt, Date.now()), liste: APTITUDES }; v.passEnergie = energyPassView(d.passFin, Date.now()); v.monnaies = moneyIn(v.perso.makuta);   // 28/12
     return v;
   },
   viewBase(d) {
@@ -383,7 +384,7 @@ const demo = {
     if (path === "/api/demo/mourir") { this.die(d, "maladie non soignée"); store.set(LS_DEMO, d); return this.deadView(d); }
     if (d.mort) {
       if (path === "/api/renaitre") {
-        // renaissance payante (15 $ simulés) : nouvelle vie, avec les 20 % gardés de la précédente
+        // renaissance payante (5 $ simulés) : nouvelle vie, avec les 20 % gardés de la précédente
         const r = rng(this.seed()), who = newIdentity(r), now = Date.now(), o = OFFERS.find(x => x.id === "bebe");
         const vies = [...(d.vies || []), d.mort];
         const A = this.arrive(r, who, now, d.report || 0);
@@ -490,6 +491,14 @@ const demo = {
       c.makuta -= prix; this.flow(d, "depense", prix); c.hunger = Math.min(100, c.hunger + FOOD.faim); store.set(LS_DEMO, d);
       return this.view(d);
     }
+    if (path === "/api/pass-energie") {   // 28/12 : pass énergie (démo : payé en e-makuta)
+      this.settle(c);
+      const cout = ENERGY_PASS.usd * USD_UNITS;
+      if (c.makuta < cout) throw new Error(`Il faut ${fmtMakuta(cout)} (${ENERGY_PASS.usd} $) pour le pass énergie.`);
+      c.makuta -= cout; this.flow(d, "depense", cout);
+      d.passFin = Math.max(Date.now(), d.passFin || 0) + ENERGY_PASS.jours * DAY; c.energy = Math.max(c.energy, ENERGY_PASS.plancher);
+      store.set(LS_DEMO, d); return this.view(d);
+    }
     if (path === "/api/acheter") {
       const item = SHOP.find(x => x.id === body.objet);
       this.settle(c);
@@ -499,6 +508,7 @@ const demo = {
       if (e.energie < 0 && c.energy < -e.energie) throw new Error("Trop fatigué pour faire du sport : repose-toi ou mange d'abord.");
       c.makuta -= item.prix; if (item.type === "telephone") d.tresor = (d.tresor || 0) + Math.round(item.prix * TAX.douane);
       c.hunger = Math.min(100, c.hunger + (e.faim || 0)); c.happiness = Math.min(100, c.happiness + (e.bonheur || 0)); c.energy = Math.max(0, Math.min(100, c.energy + (e.energie || 0))); c.health = Math.min(100, c.health + (e.sante || 0));
+      if (item.apt) d.apt = { ...aptitudesAfterMeal(d.apt, item, Date.now()), maj_le: Date.now() };   // 28/12 : aptitudes de la nourriture
       if (e.vitalite) { d.train = d.train || { niveau: "auto", tenue: 40, vitalite: 50 }; d.train.vitalite = Math.min(100, (d.train.vitalite ?? 50) + e.vitalite); }
       d.inv = d.inv || [];
       if (item.type !== "nourriture" && !item.jetable) {
@@ -845,7 +855,7 @@ const demo = {
       const r = rng(this.seed()), sex = r() < .5 ? "F" : "M", now = Date.now();
       (d.enfants = d.enfants || []).push({ id: "k" + this.seed(), prenom: FIRST_NAMES[sex][Math.floor(r() * FIRST_NAMES[sex].length)], nom: c.lastName, sex, neLe: now, entretienLe: now,
         updatedAt: now, hunger: 100, energy: 100, happiness: 80, health: 100, makuta: 0 });
-      c.makuta += BIRTH_GIFT;   // les 10 $ de la naissance sont confiés au parent, qui gère l'argent de l'enfant
+      c.makuta += BIRTH_GIFT;   // les 3 $ de la naissance sont confiés au parent, qui gère l'argent de l'enfant
       this.move(d, "👶", `Naissance de ${d.enfants.at(-1).prenom} : ${fmtMakuta(BIRTH_GIFT)} confiés à toi, son parent.`);
       store.set(LS_DEMO, d); return this.view(d);
     }
@@ -1061,6 +1071,10 @@ function renderDash(v) {
     ${row("En poche", mk(R.poche))}${R.banque ? row("À la banque", mk(R.banque)) : ""}${R.biens ? row("Objets", mk(R.biens)) : ""}${R.entreprises ? row("Entreprises", mk(R.entreprises)) : ""}${R.maison ? row("Maison", mk(R.maison)) : ""}
     <h3 style="font-size:15px;margin:14px 0 6px">Ses besoins</h3>
     <div class="grid2">${bar("Faim (rassasié)", N.hunger)}${bar("Énergie", N.energy)}${bar("Santé", N.health)}${bar("Moral", N.happiness)}</div>
+    ${v.aptitudes ? `<h3 style="font-size:15px;margin:14px 0 2px">Ses aptitudes (données par ce qu'il mange)</h3>
+    <p style="font-size:13px;margin:0 0 6px;color:var(--muted)">Bien nourri, il comprend et suit mieux tes consignes. Les aptitudes baissent chaque jour : continue de bien le nourrir.</p>
+    <div class="grid2">${v.aptitudes.liste.map(a => bar(`<span title="${esc(a.aide)}">${a.icone} ${a.nom}</span>`, v.aptitudes.valeurs[a.id] || 0)).join("")}</div>` : ""}
+    ${v.passEnergie ? `<p style="font-size:13px;margin:8px 0 0">${v.passEnergie.actif ? `⚡ Pass énergie actif : encore ${v.passEnergie.joursRestants} jour(s).` : `⚡ Pas de pass énergie. Avec le pass (${ENERGY_PASS.usd} $ pour ${ENERGY_PASS.jours} jours), son énergie remonte deux fois plus vite. Il s'achète dans le Portefeuille.`}</p>` : ""}
     <h3 style="font-size:15px;margin:14px 0 2px">Où va son argent</h3>
     ${row("Gagné et reçu", mk(A.recu))}${row("Dépensé", mk(A.depense))}${row("Donné à sa famille", mk(A.famille))}${row("Impôts payés à l'État", mk(A.impots))}${A.recuFamille ? row("Reçu de sa famille", mk(A.recuFamille)) : ""}
     <h3 style="font-size:15px;margin:14px 0 2px">Côté propriétaire réel (toi)</h3>
@@ -1160,7 +1174,7 @@ function renderWallet(v) {
   const keep = {}; document.querySelectorAll("#wallet input").forEach(i => keep[i.id || i.name + i.value] = i.type === "radio" ? i.checked : i.value);
   const dLe = new Date(w.retraitPossibleLe).toLocaleDateString("fr-FR", { timeZone: "Africa/Kinshasa" });
   const lock = w.retraitPossible ? "ouvert maintenant" : w.dejaRetireCeMois ? `déjà retiré ce mois, prochain le ${dLe}` : `à partir du ${dLe}`;
-  const rows = [["Solde", mk(p.makuta)], ["Valeur au retrait", `${usd(w.valeurUsd)} (après ${Math.round(w.frais * 100)} % de frais)`], ["Taux", `1 $ = ${w.taux} e-makuta`],
+  const rows = [["Solde", mk(p.makuta) + (v.monnaies ? `<br><small>≈ ${v.monnaies.filter(m => m.code !== "USD").map(m => esc(m.txt)).join(" · ")}</small>` : "")], ["Valeur au retrait", `${usd(w.valeurUsd)} (après ${Math.round(w.frais * 100)} % de frais)`], ["Taux", `1 $ = ${w.taux} e-makuta`],
     ["Total déposé", usd(w.deposeUsd)], ["Retrait du mois", lock]];
   const inv = w.offres.filter(o => o.type === "investissement").map(o => `<div class="item"><span class="sw">💼</span><div class="t">${o.nom} · ${usd(o.usd)}<small>${o.desc} Tu reçois ${mk(o.usd * USD_UNITS)}.</small></div>
       <button class="mini fill" data-inv="${o.id}" type="button">Investir</button></div>`).join("");
@@ -1174,7 +1188,10 @@ function renderWallet(v) {
     `<label class="pay"><input type="radio" name="g-${sens}" value="${m.id}" ${i === 0 ? "checked" : ""}><span>${m.icone} ${m.nom}</span></label>`).join("") + `</div>`;
   const wdNo = !w.retraitPossible ? (w.dejaRetireCeMois ? `Tu as déjà retiré ton dû ce mois-ci. Prochain retrait à partir du ${dLe}.` : `Le retrait se fait en fin de mois : à partir du ${dLe}.`) : p.makuta < USD_UNITS ? `Il faut au moins ${mk(USD_UNITS)} (1 $) pour retirer.` : "";
   const D = w.depot || { min: 1 }, emk = Math.floor(p.makuta / (USD_UNITS / w.taux));
-  $("wallet").innerHTML = rows.map(([a, b]) => `<div class="row"><span>${a}</span><span style="text-align:right">${b}</span></div>`).join("") +
+  const PE = v.passEnergie, passBox = PE ? `<div class="guichet"><h2 style="font-size:16px;margin:0 0 4px">⚡ Pass énergie · ${PE.usd} $ pour ${PE.jours} jours</h2>
+      <p style="font-size:13px;margin:0 0 8px">Son énergie remonte deux fois plus vite et ne descend jamais sous ${PE.plancher} %. Prix : ${mk(PE.makuta)}, soit ${PE.prixLocal.filter(m => m.code !== "USD").map(m => esc(m.txt)).join(" · ")}.${PE.actif ? ` <b>Actif encore ${PE.joursRestants} jour(s)</b> : un nouvel achat ajoute ${PE.jours} jours.` : ""}</p>
+      <button class="btn btn-primary" id="b-pass" type="button">${PE.actif ? "Prolonger le pass" : "Activer le pass énergie"}</button></div>` : "";
+  $("wallet").innerHTML = rows.map(([a, b]) => `<div class="row"><span>${a}</span><span style="text-align:right">${b}</span></div>`).join("") + passBox +
     `<div class="guichet"><h2 style="font-size:16px;margin:0 0 4px">🏧 Guichet · déposer de l'argent</h2>
       <p style="font-size:13px;margin:0 0 8px">Mobile money, carte ou espèces chez un agent, converti en e-makuta (1 $ = ${w.taux} e-makuta, sans frais et sans plafond).</p>
       ${pick("dep")}
@@ -1777,6 +1794,7 @@ $("wallet").onchange = walletLive;
 $("wallet").onclick = e => {
   const b = e.target.closest("[data-inv]");
   if (b) { const o = state.portefeuille.offres.find(x => x.id === b.dataset.inv); return act("/api/investir", { offre: o.id }, v => `Investissement simulé : ${mk(o.usd * USD_UNITS)} ajoutés. Retrait de ton dû chaque fin de mois.`); }
+  if (e.target.id === "b-pass") return act("/api/pass-energie", {}, v => `⚡ Pass énergie actif pour ${v.passEnergie ? v.passEnergie.joursRestants : ENERGY_PASS.jours} jours.`);
   const moyen = sens => (document.querySelector(`input[name=g-${sens}]:checked`) || {}).value, w = state.portefeuille;
   if (e.target.id === "b-deposit") act("/api/guichet/deposer", { moyen: moyen("dep"), usd: Number($("g-dep-usd").value), telephone: $("g-dep-tel").value },
     v => { if (v.paiement) { if (v.paiement.redirect) setTimeout(() => location.assign(v.paiement.redirect), 1200); return v.paiement.message; }

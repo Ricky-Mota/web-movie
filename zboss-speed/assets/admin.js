@@ -61,21 +61,22 @@ function render(e) {
 }
 // réglages en direct (en démo : gardés dans ce navigateur, lus par la page Ma vie et la ville)
 const LS_SET = "twolife_reglages";
-function demoSettings() { let v = {}; try { v = JSON.parse(localStorage.getItem(LS_SET) || "{}"); } catch (e) { } return { defs: SETTINGS, valeurs: Object.fromEntries(SETTINGS.map(s => [s.id, v[s.id] ?? 1])), demo: true }; }
+function demoSettings() { let v = {}; try { v = JSON.parse(localStorage.getItem(LS_SET) || "{}"); } catch (e) { } return { defs: SETTINGS, valeurs: Object.fromEntries(SETTINGS.map(s => [s.id, v[s.id] ?? s.def ?? 1])), demo: true }; }
 const fx = n => Number(n).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+const setLabel = (s, v) => s.unite ? `${fx(v)} ${s.unite}` : `× ${fx(v)}`;   // 28/12 : les taux de change sont des nombres, pas des multiplicateurs
 function renderSettings(R) {
-  $("settings").innerHTML = R.defs.map(s => `<div class="cond" style="display:block"><label for="set-${s.id}" class="need" style="display:flex;justify-content:space-between"><span>${esc(s.label)}</span><b id="setv-${s.id}">× ${fx(R.valeurs[s.id])}</b></label>
-    <input type="range" id="set-${s.id}" data-set="${s.id}" min="${s.min}" max="${s.max}" step="0.05" value="${R.valeurs[s.id]}" style="width:100%;accent-color:var(--accent)">
+  $("settings").innerHTML = R.defs.map(s => `<div class="cond" style="display:block"><label for="set-${s.id}" class="need" style="display:flex;justify-content:space-between"><span>${esc(s.label)}</span><b id="setv-${s.id}">${setLabel(s, R.valeurs[s.id])}</b></label>
+    <input type="range" id="set-${s.id}" data-set="${s.id}" min="${s.min}" max="${s.max}" step="${s.pas || 0.05}" value="${R.valeurs[s.id]}" style="width:100%;accent-color:var(--accent)">
     <small style="opacity:.75">${esc(s.aide)} De ${fx(s.min)} à ${fx(s.max)}.</small></div>`).join("") + (R.demo ? `<p class="sim">Démo : les réglages sont gardés dans ce navigateur et s'appliquent à la page Ma vie et à la ville.</p>` : "");
 }
-$("settings").addEventListener("input", e => { const i = e.target.closest("[data-set]"); if (i) $("setv-" + i.dataset.set).textContent = "× " + fx(i.value); });
+$("settings").addEventListener("input", e => { const i = e.target.closest("[data-set]"); if (i) $("setv-" + i.dataset.set).textContent = setLabel(SETTINGS.find(s => s.id === i.dataset.set) || {}, i.value); });
 const readSettings = () => Object.fromEntries([...document.querySelectorAll("[data-set]")].map(i => [i.dataset.set, Number(i.value)]));
 async function saveSettings(v) {
   if (API) { try { const r = await call("/api/admin/reglages", { valeurs: v }); renderSettings(r.reglages); toast("Réglages enregistrés : les joueurs les voient en moins d'une minute."); } catch (err) { toast(err.message); } }
   else { try { localStorage.setItem(LS_SET, JSON.stringify(v)); } catch (e) { } renderSettings(demoSettings()); toast("Réglages enregistrés (démo, dans ce navigateur)."); }
 }
 $("b-set").onclick = () => saveSettings(readSettings());
-$("b-set-reset").onclick = () => saveSettings(Object.fromEntries(SETTINGS.map(s => [s.id, 1])));
+$("b-set-reset").onclick = () => saveSettings(Object.fromEntries(SETTINGS.map(s => [s.id, s.def ?? 1])));
 // observer le jeu (en démo : la vie gardée dans ce navigateur)
 function demoObserve() {
   let d = null; try { d = JSON.parse(localStorage.getItem("twolife_demo") || "null"); } catch (e) { }

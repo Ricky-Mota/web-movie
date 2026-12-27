@@ -2,7 +2,7 @@
 // Le serveur est l'arbitre : il décide de l'âge, des talents et de l'argent ; le téléphone ne fait qu'afficher.
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity,
-  needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, moneySummary, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
+  needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, moneySummary, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
   attemptTransaction, EMERGENCY_CARE, debtWithheld, recoveryPlan, simulatedDepositBlocked,
   describeAction, ORDER_DONE, ORDERS, ORDERS_PER_DAY, ORDERS_CHECK_MS, dayKey, ordersToRun, cannotGiveOrder,
   PAY_METHODS, cannotDeposit, cannotWithdraw, maskPhone, withdrawUsd, COMMUNES, communeView, ROLES, drawRole, roleOf,
@@ -129,7 +129,7 @@ async function birth(db, compteId, now, offer, fondateur = false) {
     who.father = host.sexe === "M" ? host.prenom + " " + host.nom : other + " " + host.nom;
     who.mother = host.sexe === "F" ? host.prenom + " " + host.nom : other + " " + host.nom;
   }
-  // bébé chez un parent joueur : les 10 $ (après les 5 $ de l'administrateur) sont confiés au parent, qui gère l'argent de l'enfant
+  // bébé chez un parent joueur : les 3 $ (après les 2 $ de l'administrateur) sont confiés au parent, qui gère l'argent de l'enfant
   const toParent = !!host && !parent && !invest;
   const destin = drawRole(r);   // caractère et rôle, bon ou mauvais : c'est le serveur qui décide
   const classe = entry ? (host ? classOfWealth(host.makuta) : entry.classe) : classOfWealth(gift);
@@ -141,7 +141,7 @@ async function birth(db, compteId, now, offer, fondateur = false) {
     ...(toParent ? [db.prepare(`UPDATE personnages SET makuta = makuta + ? WHERE id = ?`).bind(gift, host.id)] : []),
     db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, NULL, ?, ?, ?, ?)`)
       .bind(uid(), toParent ? host.id : id, gift, parent ? "épargne de départ (naître parent)" : invest ? "investissement simulé : " + offer.nom
-        : toParent ? `naissance de ${who.firstName} : argent de l'enfant confié aux parents` : adultEntry ? `arrivée adulte : 10 $ confiés + économies (${classLabel(classe).toLowerCase()})` : "naissance : argent de l'enfant (géré par la famille)", now),
+        : toParent ? `naissance de ${who.firstName} : argent de l'enfant confié aux parents` : adultEntry ? `arrivée adulte : ${BIRTH_USD - ADMIN_FEE_USD} $ confiés + économies (${classLabel(classe).toLowerCase()})` : "naissance : argent de l'enfant (géré par la famille)", now),
     db.prepare(`INSERT INTO origines (personnage_id, classe, adulte, maturite, arrive_le, caractere, role, camp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, classe, adultEntry ? 1 : 0, adultEntry ? 0 : 100, now, destin.caractere, destin.role, destin.camp),
     repSt(db, id, (ROLES.find(x => x.id === destin.role) || {}).rep || 0, now),
     ...(adultEntry ? entry.diplomes.map(f => db.prepare(`INSERT OR IGNORE INTO diplomes_obtenus (personnage_id, formation_id, obtenu_le, note) VALUES (?, ?, ?, NULL)`).bind(id, f, now)) : []),
@@ -661,6 +661,8 @@ async function loadCharacter(db, id) {
   const dus = await db.prepare(`SELECT COALESCE(SUM(montant), 0) AS n FROM arrieres WHERE personnage_id = ? AND paye_le IS NULL`).bind(id).first();
   const fin = await publicFinance(db, Date.now());
   const train = await db.prepare(`SELECT * FROM train_de_vie WHERE personnage_id = ?`).bind(id).first();
+  const apt = await db.prepare(`SELECT * FROM aptitudes WHERE personnage_id = ?`).bind(id).first().catch(() => null);
+  const pass = await db.prepare(`SELECT fin FROM pass_energie WHERE personnage_id = ?`).bind(id).first().catch(() => null);
   const blessure = await db.prepare(`SELECT le, vitesse FROM blessures WHERE personnage_id = ?`).bind(id).first();
   const dt = await db.prepare(`SELECT montant FROM dettes WHERE personnage_id = ?`).bind(id).first();
   const { results: campagnes } = await db.prepare(`SELECT c.*, e.nom AS entreprise, e.proprietaire_id, a.prenom || ' ' || a.nom AS ambassadeur FROM campagnes c JOIN entreprises e ON e.id = c.entreprise_id JOIN personnages a ON a.id = c.ambassadeur_id
@@ -694,7 +696,7 @@ async function loadCharacter(db, id) {
   const conjoint = p.conjoint_id ? await db.prepare(`SELECT p.prenom, p.nom, p.sexe, c.pseudo FROM personnages p LEFT JOIN comptes c ON c.id = p.compte_id WHERE p.id = ?`).bind(p.conjoint_id).first() : null;
   const { results: dmIn } = await db.prepare(`SELECT d.id, d.le, p.prenom, p.nom, p.sexe, c.pseudo FROM demandes_mariage d JOIN personnages p ON p.id = d.de_id LEFT JOIN comptes c ON c.id = p.compte_id WHERE d.vers_id = ? AND d.statut = 'attente' ORDER BY d.le DESC`).bind(id).all();
   const { results: dmOut } = await db.prepare(`SELECT d.id, d.le, p.prenom, p.nom, c.pseudo FROM demandes_mariage d JOIN personnages p ON p.id = d.vers_id LEFT JOIN comptes c ON c.id = p.compte_id WHERE d.de_id = ? AND d.statut = 'attente' ORDER BY d.le DESC`).bind(id).all();
-  return { blessure, dette: dt ? dt.montant : 0, origine, flux, logement, lastStreet: lastStreet && lastStreet.le, annonces, reputation, couple: { conjoint, recues: dmIn, envoyees: dmOut }, p, tal, inv, dep, ret, gui, job, lastShift: last && last.le, enr, dip: dip.map(d => d.formation_id), ptsPermis, kids, par, sibs, ent, aVendre, offres, boss, comptes, cand, pub, elec, policiers: pol.n, casier,
+  return { apt, passFin: pass ? pass.fin : null, blessure, dette: dt ? dt.montant : 0, origine, flux, logement, lastStreet: lastStreet && lastStreet.le, annonces, reputation, couple: { conjoint, recues: dmIn, envoyees: dmOut }, p, tal, inv, dep, ret, gui, job, lastShift: last && last.le, enr, dip: dip.map(d => d.formation_id), ptsPermis, kids, par, sibs, ent, aVendre, offres, boss, comptes, cand, pub, elec, policiers: pol.n, casier,
     consignes: { jour, liste: ord.map(o => o.ordre), journal }, mouvements: mv, notifications: notif.n, fid, motsRecus, motsEnvoyes, objectifs, mandat, dus: dus.n, fin, train, campagnes };
 }
 // ce que mesurent les objectifs de vie
@@ -885,6 +887,9 @@ function view(compte, ch, now) { const v = viewBase(compte, ch, now); v.objectif
   v.promo = { prix: PROMO_PRICE, maxJours: PROMO_MAX_DAYS };
   v.train = livingView(ch.train || {}, ch.p.makuta, ageYears(ch.p.ne_le, now));
   v.pause = CLOCK.pause;
+  v.aptitudes = { valeurs: aptitudesAt(ch.apt, now), liste: APTITUDES };
+  v.passEnergie = energyPassView(ch.passFin, now);
+  v.monnaies = moneyIn(ch.p.makuta);
   v.atouts = opportunities({ ids: (ch.inv || []).map(x => x.objet_id), diplomas: ch.dip || [], tenue: ch.train ? ch.train.tenue : 40, vitalite: ch.train ? ch.train.vitalite : 50, reputation: ch.reputation || 0 });
   v.blessure = ch.blessure ? { le: ch.blessure.le, vitesse: ch.blessure.vitesse } : null;
   v.campagnes = { maxJours: CAMPAIGN_MAX_DAYS, liste: (ch.campagnes || []).map(c => ({ entreprise: c.entreprise, entrepriseId: c.entreprise_id, ambassadeur: c.ambassadeur, moi: c.ambassadeur_id === ch.p.id, prixJour: c.prix_jour, fin: c.fin, slogan: c.slogan })) };
@@ -1193,6 +1198,8 @@ const worker = {
     try { await kidAlerts(env, now); } catch (e) { console.error(e); }
     try { await morningPush(env, now); } catch (e) { console.error(e); }
     try { await moneyPush(env, now); } catch (e) { console.error(e); }
+    // pass énergie : toutes les 15 minutes, +3 d'énergie (deux fois plus vite au repos) et jamais sous le plancher
+    try { await db.prepare(`UPDATE personnages SET energie = MIN(100, MAX(energie, ?) + ?) WHERE mort_le IS NULL AND id IN (SELECT personnage_id FROM pass_energie WHERE fin > ?)`).bind(ENERGY_PASS.plancher, ENERGY_PASS.bonusQuart, now).run(); } catch (e) { console.error(e); }
     try { await dailyPublic(db, now); } catch (e) { console.error(e); }
     try { await dailyFootball(db, now); } catch (e) { console.error(e); }
     try { await staffDay(db, now); } catch (e) { console.error(e); }   // employés des PME et grandes entreprises
@@ -1974,6 +1981,8 @@ const worker = {
             : [db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, ?, NULL, ?, ?, ?)`).bind(uid(), p.id, item.prix - vatOf(item.prix), "achat : " + item.nom, now),
                ...taxTo(db, p.id, vatOf(item.prix), "TVA " + LAWS.tva + " % (DGI) : " + item.nom, now)]),
         ];
+        if (item.apt) { const A = aptitudesAfterMeal(ch.apt, item, now);   // 28/12 : la nourriture donne des aptitudes
+          st.push(db.prepare(`INSERT INTO aptitudes (personnage_id, ecoute, force, esprit, maj_le) VALUES (?, ?, ?, ?, ?) ON CONFLICT(personnage_id) DO UPDATE SET ecoute = excluded.ecoute, force = excluded.force, esprit = excluded.esprit, maj_le = excluded.maj_le`).bind(p.id, A.ecoute, A.force, A.esprit, now)); }
         if (e.vitalite) st.push(db.prepare(`INSERT OR IGNORE INTO train_de_vie (personnage_id, maj_le) VALUES (?, ?)`).bind(p.id, now),
           db.prepare(`UPDATE train_de_vie SET vitalite = MIN(100, vitalite + ?) WHERE personnage_id = ?`).bind(e.vitalite, p.id));
         if (item.type !== "nourriture" && !item.jetable) {
@@ -2017,7 +2026,7 @@ const worker = {
         let verdict = SET.regles_entreprises ? deja : { ok: 1, score: 1 };
         if (!verdict) {
           const objs = (ch.inv || []).map(x => x.objet_id), nc = await db.prepare(`SELECT COUNT(*) AS n FROM consignes WHERE personnage_id = ? AND jour = ?`).bind(p.id, jour).first();
-          const opp = opportunity({ tenue: ch.train ? ch.train.tenue : 50, reputation: ch.reputation || 0, edu: eduLevel(ch.dip || []), telephone: objs.includes("tel-simple"), smartphone: objs.some(x => x.startsWith("smartphone")) });
+          const opp = opportunity({ tenue: ch.train ? ch.train.tenue : 50, reputation: ch.reputation || 0, edu: eduLevel(ch.dip || []), telephone: objs.includes("tel-simple"), smartphone: objs.some(x => x.startsWith("smartphone")), aptitudes: aptitudesAt(ch.apt, now) });
           const hs = hybridSuccess(rng(strSeed(p.id + e.id + jour))(), nc ? nc.n : 0, opp.multiplicateur);
           verdict = { ok: hs.ok ? 1 : 0, score: hs.score };
           await db.prepare(`INSERT OR IGNORE INTO candidatures_emploi (personnage_id, entreprise_id, jour, ok, score) VALUES (?, ?, ?, ?, ?)`).bind(p.id, e.id, jour, verdict.ok, verdict.score).run();
@@ -2453,6 +2462,20 @@ const worker = {
       }
 
       // investissement : SIMULATION tant que REAL_MONEY est faux (aucun paiement encaissé)
+      // 28/12 : pass énergie 30 jours (2 $). Tant que le paiement réel n'est pas branché, il se paie en e-makuta.
+      if (url.pathname === "/api/pass-energie" && req.method === "POST") {
+        await settle(db, p, now);
+        const cout = ENERGY_PASS.usd * USD_UNITS;
+        if (p.makuta < cout) return fail(h, 409, `Il faut ${fmtMakuta(cout)} (${ENERGY_PASS.usd} $) pour le pass énergie.`);
+        const debut = Math.max(now, ch.passFin || 0), fin = debut + ENERGY_PASS.jours * DAY;
+        await db.batch([
+          db.prepare(`UPDATE personnages SET makuta = makuta - ? WHERE id = ? AND makuta >= ?`).bind(cout, p.id, cout), GUARD(db),
+          db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, ?, NULL, ?, ?, ?)`).bind(uid(), p.id, cout, `pass énergie ${ENERGY_PASS.jours} jours`, now),
+          db.prepare(`INSERT INTO pass_energie (personnage_id, fin) VALUES (?, ?) ON CONFLICT(personnage_id) DO UPDATE SET fin = excluded.fin`).bind(p.id, fin),
+        ]);
+        return json(h, 200, view(compte, await loadCharacter(db, p.id), now));
+      }
+
       if (url.pathname === "/api/investir" && req.method === "POST") {
         const o = OFFERS.find(x => x.id === body.offre && x.type === "investissement");
         if (!o) return fail(h, 400, "Offre inconnue.");

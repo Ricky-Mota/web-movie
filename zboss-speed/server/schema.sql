@@ -489,3 +489,8 @@ CREATE INDEX IF NOT EXISTS essais_cle_le ON essais (cle, le);
 CREATE TABLE IF NOT EXISTS releves (compte_id TEXT PRIMARY KEY, jusqu INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS transactions_vers_le ON transactions (vers_id, le);
 CREATE INDEX IF NOT EXISTS transactions_de_le ON transactions (de_id, le);
+
+-- 28/12 : aptitudes données par la nourriture (écoute, force, esprit : 0 à 100, s'usent avec le temps)
+CREATE TABLE IF NOT EXISTS aptitudes (personnage_id TEXT PRIMARY KEY, ecoute INTEGER NOT NULL DEFAULT 0, force INTEGER NOT NULL DEFAULT 0, esprit INTEGER NOT NULL DEFAULT 0, maj_le INTEGER NOT NULL);
+-- 28/12 : pass énergie 30 jours (2 $)
+CREATE TABLE IF NOT EXISTS pass_energie (personnage_id TEXT PRIMARY KEY, fin INTEGER NOT NULL);
