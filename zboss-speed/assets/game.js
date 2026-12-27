@@ -999,6 +999,28 @@
     }
     return best;
   }
+  // 27/12 (demande de l'utilisateur) : tout personnage présent doit rester actif pour que le spectateur ne s'ennuie pas.
+  // Ceux qui attendent sur place (vendeurs, policiers, personnel, gens à l'arrêt de bus) font de temps en temps quelques pas
+  // autour de leur place, s'arrêtent, puis reviennent et se remettent face à leur poste.
+  function fidget(q, dt) {
+    let F = q.fid;
+    if (!F) {
+      if (q.fidT === undefined) q.fidT = 1 + rand() * 6;
+      q.fidT -= dt; if (q.fidT > 0 || q.talk || q.chat || q.greet || q.hail) return false;
+      const a = rand() * Math.PI * 2, d = 10 + rand() * 14, tx = q.x + Math.cos(a) * d, ty = q.y + Math.sin(a) * d;
+      if (walkBlocked(tx, ty) || walkBlocked((q.x + tx) / 2, (q.y + ty) / 2)) { q.fidT = 1.5; return false; }
+      F = q.fid = { hx: q.x, hy: q.y, ha: q.a, tx, ty, ph: 0, w: 0, v: 7 + rand() * 4, sv: q.v || 0 };
+    }
+    const end = () => { q.fid = null; q.state = "idle"; q.v = F.sv; q.fidT = 4 + rand() * 8; return true; };
+    if (F.ph === 1) { q.state = "idle"; q.v = 0; F.w -= dt; if (F.w <= 0) F.ph = 2; return true; }
+    if (F.ph === 3) { q.state = "idle"; q.v = 0; const da = angDiff(q.a, F.ha); q.a += Math.max(-3 * dt, Math.min(3 * dt, da)); return Math.abs(da) < .05 ? end() : true; }
+    const gx = F.ph === 0 ? F.tx : F.hx, gy = F.ph === 0 ? F.ty : F.hy, dx = gx - q.x, dy = gy - q.y, d = Math.hypot(dx, dy);
+    if (d < 1.5) { if (F.ph === 0) { F.ph = 1; F.w = 1 + rand() * 2.5; } else { q.x = F.hx; q.y = F.hy; F.ph = 3; } return true; }
+    const da = angDiff(q.a, Math.atan2(dy, dx)); q.a += Math.max(-5 * dt, Math.min(5 * dt, da));
+    q.state = "walk"; q.v = F.v; q.t += dt * .4;
+    if (Math.abs(da) < 1) { const st = Math.min(d, F.v * dt), nx = q.x + Math.cos(q.a) * st, ny = q.y + Math.sin(q.a) * st; if (!walkBlocked(nx, ny)) { q.x = nx; q.y = ny; } else if (F.ph === 0) F.ph = 2; else { q.x = F.hx; q.y = F.hy; F.ph = 3; } }
+    return true;
+  }
   function pedStep(q, dt, cars) {
     if (q.play) return;
     if (q.bus) { busPed(q, dt); return; }
@@ -1056,7 +1078,7 @@
         return;
       }
     }
-    if (q.state === "idle") { q.st = 0; return; }
+    if (q.state === "idle" && !q.fid) { q.st = 0; fidget(q, dt); return; }   // 27/12 : personne ne reste figé (voir fidget)
     if (q.state === "dodge") {
       q.st -= dt; const nx = q.x + q.dvx * dt, ny = q.y + q.dvy * dt;
       if (!walkBlocked(nx, ny)) { q.x = nx; q.y = ny; }
@@ -1064,6 +1086,7 @@
       return;
     }
     if (q.state === "cower") { q.st -= dt; if (q.st <= 0) q.state = "walk"; return; }
+    if (q.fid) { fidget(q, dt); return; }
     if (q.state === "wait") { // au bord du trottoir : il laisse passer la voiture
       q.st -= dt; q.waitT = (q.waitT || 0) + dt; if (q.st <= 0) q.state = "walk"; return;
     }
@@ -1778,7 +1801,7 @@
     G.meetT -= dt;
     if (G.meetT <= 0) { // un passant s'approche et se présente
       G.meetT = 10 + rand() * 8;
-      const q = G.peds.filter(q => !q.play && !q.staff && !q.greet && q.state === "walk" && Math.hypot(q.x - f.x, q.y - f.y) < 900).sort((q1, q2) => Math.hypot(q1.x - f.x, q1.y - f.y) - Math.hypot(q2.x - f.x, q2.y - f.y))[0];
+      const q = G.peds.filter(q => !q.play && !q.staff && !q.greet && !q.fid && !q.bus && q.state === "walk" && Math.hypot(q.x - f.x, q.y - f.y) < 900).sort((q1, q2) => Math.hypot(q1.x - f.x, q1.y - f.y) - Math.hypot(q2.x - f.x, q2.y - f.y))[0];
       if (q) {
         const gx = b.x + Math.cos(b.a) * 22, gy = b.y + Math.sin(b.a) * 22;
         // le passant arrive par le trottoir, sur le côté du banc (chemin dégagé)
@@ -2413,7 +2436,8 @@
   }
   function busPed(q, dt) {
     const B = q.bus;
-    if (B.phase === "wait") { q.state = "idle"; B.waitT += dt; if (B.waitT > 240) { q.bus = null; q.state = "walk"; } return; }
+    if (B.phase !== "wait") q.fid = null;
+    if (B.phase === "wait") { B.waitT += dt; if (B.waitT > 240) { q.bus = null; q.fid = null; q.state = "walk"; return; } if (!fidget(q, dt)) q.state = "idle"; return; }
     const c = B.car;
     if (!c || c.state !== "stop" || c.closing) { B.phase = "wait"; B.car = null; return; }
     const d = busDoor(c), dx = d.x - q.x, dy = d.y - q.y, dist = Math.hypot(dx, dy);
@@ -3247,7 +3271,7 @@
       insideBtn();
       lifeUpdate();
       // le soir, les habitants rentrent chez eux
-      if (G.hour >= 17 && G.hour < 23) for (const q of G.peds) if (!q.forge && !q.staff && !q.route && !q.enter && !q.chat && !q.cop && q.state === "walk" && rand() < dt * .012) planHome(q);
+      if (G.hour >= 17 && G.hour < 23) for (const q of G.peds) if (!q.forge && !q.staff && !q.route && !q.enter && !q.chat && !q.cop && !q.fid && !q.bus && q.state === "walk" && rand() < dt * .012) planHome(q);
     }
 
     G.seen = false;
