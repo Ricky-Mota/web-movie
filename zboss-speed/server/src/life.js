@@ -263,6 +263,21 @@ export const USD_TO_MAKUTA = 5;            // affiché aux joueurs
 export const UNITS_PER_MAKUTA = 20;        // makuta par e-makuta
 export const USD_UNITS = USD_TO_MAKUTA * UNITS_PER_MAKUTA;   // makuta par dollar (100)
 export const fmtMakuta = n => (n / UNITS_PER_MAKUTA).toLocaleString("fr-FR", { minimumFractionDigits: n % UNITS_PER_MAKUTA ? 2 : 0, maximumFractionDigits: 2 }) + " e-makuta";
+// 27/12 : affichage en francs congolais (Ricky : 5 $ = 13 000 FC, soit 2 600 FC le dollar, 520 FC l'e-makuta)
+export const FC_PER_USD = 2600;
+export const fmtFC = n => "≈ " + (Math.round(n * FC_PER_USD / USD_UNITS / 50) * 50).toLocaleString("fr-FR") + " FC";
+// relevé envoyé sur le téléphone : les mouvements d'argent depuis le dernier relevé, regroupés en un message
+export function moneySummary(pid, rows, solde) {
+  if (!rows.length) return null;
+  let entre = 0, sort = 0;
+  const lignes = rows.map(r => {
+    const plus = r.vers_id === pid; (plus ? (entre += r.montant) : (sort += r.montant));
+    return `${plus ? "＋" : "−"} ${fmtMakuta(r.montant)} : ${r.motif}`;
+  });
+  const titre = rows.length === 1 ? (rows[0].vers_id === pid ? "💰 Argent reçu" : "🛒 Paiement effectué") : `💰 ${rows.length} mouvements d'argent`;
+  const max = 4, corps = lignes.slice(0, max).join("\n") + (lignes.length > max ? `\n… et ${lignes.length - max} autres` : "");
+  return { titre, texte: `${corps}\nSolde : ${fmtMakuta(solde)} (${fmtFC(solde)})`, entre, sort };
+}
 export const WITHDRAW_FEE = 0.10;          // 10 % de frais au retrait (finance la ville et le service)
 export const OFFERS = [
   { id: "bebe", nom: "Naissance (le jeu décide)", type: "entree", usd: BIRTH_USD, fraisAdmin: ADMIN_FEE_USD, desc: "Le jeu décide de ton arrivée : bébé dans une famille, ou jeune adulte qui doit d'abord grandir. Ta classe sociale et tes études de départ sont tirées au sort. Sur les 15 $, 5 $ font vivre le jeu et 10 $ (50 e-makuta) te sont confiés (à tes parents si tu nais bébé)." },

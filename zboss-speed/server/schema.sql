@@ -484,3 +484,8 @@ CREATE TABLE IF NOT EXISTS essais (
   le INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS essais_cle_le ON essais (cle, le);
+
+-- 27/12 : relevé des mouvements d'argent envoyé sur le téléphone (dernier instant déjà envoyé, par compte)
+CREATE TABLE IF NOT EXISTS releves (compte_id TEXT PRIMARY KEY, jusqu INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS transactions_vers_le ON transactions (vers_id, le);
+CREATE INDEX IF NOT EXISTS transactions_de_le ON transactions (de_id, le);

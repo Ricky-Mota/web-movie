@@ -2,7 +2,7 @@
 // Le serveur est l'arbitre : il décide de l'âge, des talents et de l'argent ; le téléphone ne fait qu'afficher.
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity,
-  needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
+  needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, moneySummary, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
   attemptTransaction, EMERGENCY_CARE, debtWithheld, recoveryPlan, simulatedDepositBlocked,
   describeAction, ORDER_DONE, ORDERS, ORDERS_PER_DAY, ORDERS_CHECK_MS, dayKey, ordersToRun, cannotGiveOrder,
   PAY_METHODS, cannotDeposit, cannotWithdraw, maskPhone, withdrawUsd, COMMUNES, communeView, ROLES, drawRole, roleOf,
@@ -786,6 +786,25 @@ async function morningPush(env, now) {
   }
 }
 
+// 27/12 : chaque achat, vente, salaire ou paiement arrive sur le vrai téléphone, regroupé toutes les 15 minutes
+async function moneyPush(env, now) {
+  const db = env.DB;
+  const { results } = await db.prepare(`SELECT c.id AS compte_id, p.id AS pid, p.prenom, p.makuta, r.jusqu FROM comptes c JOIN personnages p ON p.id = c.vie_id
+      LEFT JOIN releves r ON r.compte_id = c.id
+      WHERE p.mort_le IS NULL AND EXISTS (SELECT 1 FROM abonnements_push a WHERE a.compte_id = c.id) LIMIT 1000`).all();
+  for (const r of results) {
+    try {
+      // premier passage : on part de maintenant (pas de rafale avec tout l'historique)
+      if (r.jusqu == null) { await db.prepare(`INSERT OR IGNORE INTO releves (compte_id, jusqu) VALUES (?, ?)`).bind(r.compte_id, now).run(); continue; }
+      const { results: rows } = await db.prepare(`SELECT de_id, vers_id, montant, motif, le FROM transactions WHERE (de_id = ? OR vers_id = ?) AND le > ? AND le <= ? ORDER BY le LIMIT 50`)
+        .bind(r.pid, r.pid, r.jusqu, now).all();
+      await db.prepare(`UPDATE releves SET jusqu = ? WHERE compte_id = ?`).bind(now, r.compte_id).run();
+      const m = moneySummary(r.pid, rows, r.makuta);
+      if (m) await notify(env, db, r.compte_id, { titre: `${m.titre} · ${r.prenom}`, texte: m.texte, url: "vie.html#wallet" });
+    } catch (e) { console.error(e); }
+  }
+}
+
 // les parents joueurs sont prévenus des moments importants de la vie de leurs enfants
 const IMPORTANT_FOR_PARENTS = ["/api/postuler", "/api/crime", "/api/caution", "/api/entreprise/ouvrir", "/api/entreprise/acheter", "/api/ecole/inscription", "/api/candidature", "/api/soigner"];
 async function notifyParents(env, kidId, d) {
@@ -1173,6 +1192,7 @@ const worker = {
     try { await parlement(db, now); } catch (e) { console.error(e); }
     try { await kidAlerts(env, now); } catch (e) { console.error(e); }
     try { await morningPush(env, now); } catch (e) { console.error(e); }
+    try { await moneyPush(env, now); } catch (e) { console.error(e); }
     try { await dailyPublic(db, now); } catch (e) { console.error(e); }
     try { await dailyFootball(db, now); } catch (e) { console.error(e); }
     try { await staffDay(db, now); } catch (e) { console.error(e); }   // employés des PME et grandes entreprises
