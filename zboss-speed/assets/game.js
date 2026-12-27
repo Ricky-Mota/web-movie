@@ -3645,7 +3645,8 @@
     if (e.code === "Enter" && !$("over").hidden) $("again").click();
   });
   window.addEventListener("keyup", e => { keys[e.code] = false; });
-  window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; if (G && !G.over && !G.paused && running) setPause(true); });
+  // perte du focus (clic hors du jeu, autre fenêtre) : on relâche les touches sans mettre en pause ; la pause vient seulement quand l'onglet est caché
+  window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
   document.addEventListener("visibilitychange", () => { if (document.hidden && G && !G.over && !G.paused) setPause(true); });
   document.querySelectorAll("[data-touch]").forEach(el => {
     const k = el.dataset.touch;
