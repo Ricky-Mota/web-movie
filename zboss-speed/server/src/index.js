@@ -2,7 +2,7 @@
 // Le serveur est l'arbitre : il décide de l'âge, des talents et de l'argent ; le téléphone ne fait qu'afficher.
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity,
-  needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, moneySummary, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
+  needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, moneySummary, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, passBlocked, passGraceEnd, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
   attemptTransaction, EMERGENCY_CARE, debtWithheld, recoveryPlan, simulatedDepositBlocked,
   describeAction, ORDER_DONE, ORDERS, ORDERS_PER_DAY, ORDERS_CHECK_MS, dayKey, ordersToRun, cannotGiveOrder,
   PAY_METHODS, cannotDeposit, cannotWithdraw, maskPhone, withdrawUsd, COMMUNES, communeView, ROLES, drawRole, roleOf,
@@ -888,7 +888,7 @@ function view(compte, ch, now) { const v = viewBase(compte, ch, now); v.objectif
   v.train = livingView(ch.train || {}, ch.p.makuta, ageYears(ch.p.ne_le, now));
   v.pause = CLOCK.pause;
   v.aptitudes = { valeurs: aptitudesAt(ch.apt, now), liste: APTITUDES };
-  v.passEnergie = energyPassView(ch.passFin, now);
+  v.passEnergie = energyPassView(ch.passFin, now, ch.origine && ch.origine.arrive_le);
   v.monnaies = moneyIn(ch.p.makuta);
   v.atouts = opportunities({ ids: (ch.inv || []).map(x => x.objet_id), diplomas: ch.dip || [], tenue: ch.train ? ch.train.tenue : 40, vitalite: ch.train ? ch.train.vitalite : 50, reputation: ch.reputation || 0 });
   v.blessure = ch.blessure ? { le: ch.blessure.le, vitesse: ch.blessure.vitesse } : null;
@@ -1221,6 +1221,7 @@ const worker = {
         if (!compte) continue;
         await supportFamily(db, r.pid, now, env);
         const ch = await loadCharacter(db, r.pid);
+        if (ch && energyPassView(ch.passFin, now, ch.origine && ch.origine.arrive_le).bloque) continue;   // bloqué : ses consignes attendent
         if (ch) await applyOrders(env, db, compte, ch, now);
       } catch (e) { console.error(e); }
     }
@@ -1528,6 +1529,9 @@ const worker = {
       }
       const ch = await loadCharacter(db, compte.vie_id);
       if (!ch) return fail(h, 404, "Personnage introuvable.");
+      // 28/12 : pass mensuel obligatoire. Sans pass (après le premier mois offert), le personnage est bloqué.
+      const blk = !CLOCK.pause && !ch.p.mort_le && passBlocked(url.pathname, req.method, energyPassView(ch.passFin, now, ch.origine && ch.origine.arrive_le));
+      if (blk && !isAdmin(env, compte)) return fail(h, 402, blk);
       // personnage mort : on ne peut que voir son décès et renaître (en payant une nouvelle naissance)
       if (ch.p.mort_le) {
         const rep = await db.prepare(`SELECT makuta FROM reports WHERE compte_id = ?`).bind(compte.id).first();
@@ -2467,7 +2471,8 @@ const worker = {
         await settle(db, p, now);
         const cout = ENERGY_PASS.usd * USD_UNITS;
         if (p.makuta < cout) return fail(h, 409, `Il faut ${fmtMakuta(cout)} (${ENERGY_PASS.usd} $) pour le pass énergie.`);
-        const debut = Math.max(now, ch.passFin || 0), fin = debut + ENERGY_PASS.jours * DAY;
+        const offertFin = ch.origine && ch.origine.arrive_le ? passGraceEnd(ch.origine.arrive_le) : 0;
+        const debut = Math.max(now, ch.passFin || 0, offertFin), fin = debut + ENERGY_PASS.jours * DAY;
         await db.batch([
           db.prepare(`UPDATE personnages SET makuta = makuta - ? WHERE id = ? AND makuta >= ?`).bind(cout, p.id, cout), GUARD(db),
           db.prepare(`INSERT INTO transactions (id, de_id, vers_id, montant, motif, le) VALUES (?, ?, NULL, ?, ?, ?)`).bind(uid(), p.id, cout, `pass énergie ${ENERGY_PASS.jours} jours`, now),

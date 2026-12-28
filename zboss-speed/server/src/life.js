@@ -139,7 +139,14 @@ export function newIdentity(r, sex) {
 export const BIRTH_USD = 5, ADMIN_FEE_USD = 2;
 export const BIRTH_GIFT = (BIRTH_USD - ADMIN_FEE_USD) * 100; // makuta (100 par $) : 300 makuta = 15 e-makuta
 // pass énergie (28/12) : 2 $ pour 30 jours. L'énergie remonte deux fois plus vite et ne descend jamais sous 20 %.
-export const ENERGY_PASS = { usd: 2, jours: 30, plancher: 20, bonusQuart: 3 };
+// Obligatoire (décision de Ricky, 28/12) : le premier mois est compris dans l'entrée ; ensuite, sans pass, le personnage est bloqué.
+export const ENERGY_PASS = { usd: 2, jours: 30, plancher: 20, bonusQuart: 3, offertJours: 30 };
+// les joueurs déjà inscrits avant la règle ont aussi leur premier mois offert, compté depuis le jour de la règle
+export const PASS_RULE_START = Date.UTC(2026, 11, 28);
+export const passGraceEnd = arrivee => Math.max(arrivee || 0, PASS_RULE_START) + ENERGY_PASS.offertJours * DAY;
+// ce qu'un personnage bloqué peut encore faire : payer son pass, déposer de l'argent, manger, lire ses messages
+export const PASS_FREE_PATHS = ["/api/pass-energie", "/api/guichet/deposer", "/api/acheter", "/api/manger", "/api/connexion", "/api/support", "/api/push/abonner", "/api/push/desabonner", "/api/mots/lus", "/api/resume/vu", "/api/paiement/notification"];
+export const PASS_BLOCK_TEXT = "Ton personnage est bloqué : son pass mensuel (2 $ pour 30 jours) est épuisé. Renouvelle-le dans le Portefeuille pour qu'il reprenne sa vie. En attendant, il peut seulement manger.";
 
 // ---------------------------------------------------------------- horloge du jeu (règle du 26/11)
 // Avant que l'administrateur appuie sur « Lancer le jeu », le temps est arrêté : personne ne vieillit, n'a faim,
@@ -270,13 +277,13 @@ export const UNITS_PER_MAKUTA = 20;        // makuta par e-makuta
 export const USD_UNITS = USD_TO_MAKUTA * UNITS_PER_MAKUTA;   // makuta par dollar (100)
 export const fmtMakuta = n => (n / UNITS_PER_MAKUTA).toLocaleString("fr-FR", { minimumFractionDigits: n % UNITS_PER_MAKUTA ? 2 : 0, maximumFractionDigits: 2 }) + " e-makuta";
 // 27/12 : affichage en francs congolais (Ricky : 5 $ = 13 000 FC, soit 2 600 FC le dollar, 520 FC l'e-makuta)
-// taux réglables dans l'administration (SETTINGS « taux_* ») ; 1 e-makuta = 500 FC par défaut
-export const fmtFC = n => "≈ " + (Math.round(n / UNITS_PER_MAKUTA * (SET.taux_fc || 500) / 50) * 50).toLocaleString("fr-FR") + " FC";
+// taux réglables dans l'administration (SETTINGS « taux_* ») ; 1 e-makuta = 520 FC par défaut (entrée 5 $ = 13 000 FC)
+export const fmtFC = n => "≈ " + (Math.round(n / UNITS_PER_MAKUTA * (SET.taux_fc || 520) / 50) * 50).toLocaleString("fr-FR") + " FC";
 // les mêmes montants dans les monnaies des joueurs africains et de la diaspora
 export function moneyIn(n) {
   const usd = n / USD_UNITS, r = (x, step) => Math.round(x / step) * step;
   return [
-    { code: "FC", txt: r(n / UNITS_PER_MAKUTA * (SET.taux_fc || 500), 50).toLocaleString("fr-FR") + " FC" },
+    { code: "FC", txt: r(n / UNITS_PER_MAKUTA * (SET.taux_fc || 520), 50).toLocaleString("fr-FR") + " FC" },
     { code: "FCFA", txt: r(usd * (SET.taux_fcfa || 600), 25).toLocaleString("fr-FR") + " FCFA" },
     { code: "EUR", txt: (usd * (SET.taux_eur || .92)).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €" },
     { code: "ZMW", txt: r(usd * (SET.taux_zmw || 27), 1).toLocaleString("fr-FR") + " kwacha" },
@@ -530,10 +537,14 @@ export function aptitudesAfterMeal(row, item, now = Date.now()) {
   const cur = aptitudesAt(row, now), g = (item && item.apt) || {};
   return Object.fromEntries(APTITUDES.map(a => [a.id, Math.min(100, cur[a.id] + (g[a.id] || 0))]));
 }
-export function energyPassView(fin, now = Date.now()) {
-  const actif = !!fin && fin > now;
-  return { ...ENERGY_PASS, makuta: ENERGY_PASS.usd * USD_UNITS, actif, fin: actif ? fin : null, joursRestants: actif ? Math.ceil((fin - now) / DAY) : 0, prixLocal: moneyIn(ENERGY_PASS.usd * USD_UNITS) };
+// arrivee : date d'arrivée du personnage (le premier mois est offert). Sans arrivée connue (démo), jamais bloqué.
+export function energyPassView(fin, now = Date.now(), arrivee = null) {
+  const offertFin = arrivee ? passGraceEnd(arrivee) : null;
+  const finEff = Math.max(fin || 0, offertFin || 0), actif = !!fin && fin > now, couvert = finEff > now;
+  return { ...ENERGY_PASS, makuta: ENERGY_PASS.usd * USD_UNITS, actif, fin: actif ? fin : null, joursRestants: couvert ? Math.ceil((finEff - now) / DAY) : 0,
+    offert: !actif && couvert, bloque: !!arrivee && !couvert, finCouverture: finEff || null, prixLocal: moneyIn(ENERGY_PASS.usd * USD_UNITS) };
 }
+export function passBlocked(path, method, pass) { return pass && pass.bloque && method === "POST" && !path.startsWith("/api/admin/") && !PASS_FREE_PATHS.includes(path) ? PASS_BLOCK_TEXT : null; }
 
 export function cannotEnroll(f, age, diplomas, current) {
   if (!f) return "Formation inconnue.";
@@ -1231,7 +1242,7 @@ export const SETTINGS = [
   { id: "regles_entreprises", label: "Nouvelles règles des entreprises (30/11)", aide: "0 = désactivées. 1 = actives : PME avec 3 employés et grandes entreprises avec 10, logement public à l'arrivée, réussite 50 % hasard / 50 % consignes, nouvelles activités et choix du secteur. Réservé à l'administrateur.", min: 0, max: 1, def: 0 },
   { id: "depots", label: "Dépôts simulés après le lancement", aide: "0 = après le lancement, on ne peut plus créer d'e-makuta gratuitement au guichet (tant que l'argent réel n'est pas branché). 1 = autorisés (tests).", min: 0, max: 1, def: 0 },
   // 28/12 : taux de change affichés (nombres, pas des multiplicateurs)
-  { id: "taux_fc", label: "Taux : francs congolais pour 1 e-makuta", aide: "Sert à afficher les prix et les soldes en FC.", min: 100, max: 5000, def: 500, unite: "FC", pas: 10 },
+  { id: "taux_fc", label: "Taux : francs congolais pour 1 e-makuta", aide: "Sert à afficher les prix et les soldes en FC. 520 = entrée de 5 $ à 13 000 FC.", min: 100, max: 5000, def: 520, unite: "FC", pas: 10 },
   { id: "taux_fcfa", label: "Taux : FCFA pour 1 $", aide: "Affichage pour les joueurs d'Afrique centrale et de l'Ouest.", min: 300, max: 1200, def: 600, unite: "FCFA", pas: 5 },
   { id: "taux_eur", label: "Taux : euros pour 1 $", aide: "Affichage pour la diaspora.", min: 0.5, max: 1.5, def: 0.92, unite: "€", pas: 0.01 },
   { id: "taux_zmw", label: "Taux : kwacha pour 1 $", aide: "Affichage pour les joueurs de Zambie.", min: 5, max: 100, def: 27, unite: "kwacha", pas: 0.5 },
