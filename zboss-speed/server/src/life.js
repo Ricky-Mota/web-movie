@@ -264,7 +264,19 @@ export const ZANDOBOSS_LESSONS = [
       { q: "Pourquoi ne jamais mentir sur la qualité ?", choix: ["C'est interdit par la police", "Ça ne change rien", "Un client trompé ne revient pas et le dit à tout le marché"], bonne: 2 },
       { q: "Dans le jeu, que donne cette leçon ?", choix: ["Un salaire double", "Petits boulots +5 %", "Une moto gratuite"], bonne: 1 },
     ] },
-  { id: "marche", num: 6, titre: "Vendre au marché", apprend: "Coût, prix, marge", effet: "Petit commerce débloqué" },
+  { id: "marche", num: 6, titre: "Vendre au marché", apprend: "Coût, prix, marge", effet: "Revente d'objets +10 %", gratuite: true,
+    pages: [
+      { titre: "Le coût", texte: "Le coût, c'est tout ce que tu as payé pour avoir la marchandise : l'achat, le transport, le sachet, la place au marché. Si tu oublies un coût, tu crois gagner alors que tu perds." },
+      { titre: "Le prix et la marge", texte: "La marge, c'est le prix de vente moins le coût. Exemple : tu achètes un sac de pain 1 000 FC et tu le revends 1 300 FC : ta marge est de 300 FC. Sans marge, tu travailles pour rien." },
+      { titre: "Vendre au bon moment", texte: "Un objet perd de la valeur avec le temps. Il vaut mieux revendre ce qui ne sert plus pendant qu'il est en bon état, et garder l'argent pour ce qui rapporte." },
+      { titre: "Dans le jeu", texte: "Dans « Mes affaires », tu peux revendre un objet à la boutique pour la moitié de son prix. Une fois cette leçon acquise, ton personnage négocie mieux : il en obtient 10 % de plus." },
+    ],
+    quiz: [
+      { q: "La marge, c'est…", choix: ["Le prix de vente moins le coût", "Le prix d'achat", "L'argent dans la poche"], bonne: 0 },
+      { q: "Tu achètes 1 000 FC et tu revends 1 300 FC. Ta marge ?", choix: ["1 300 FC", "2 300 FC", "300 FC"], bonne: 2 },
+      { q: "Le transport de la marchandise, c'est…", choix: ["Un cadeau", "Une partie du coût", "Une marge"], bonne: 1 },
+      { q: "Dans le jeu, que donne cette leçon ?", choix: ["Revente d'objets +10 %", "Objets gratuits", "Rien"], bonne: 0 },
+    ] },
   { id: "entreprise", num: 7, titre: "Créer son entreprise", apprend: "Capital, clients, employés", effet: "Ouverture d'entreprise" },
   { id: "equipe", num: 8, titre: "Diriger une équipe", apprend: "Recruter, payer, motiver", effet: "Recettes +5 %" },
   { id: "impots", num: 9, titre: "Payer ses impôts", apprend: "Salaire, recettes, TVA", effet: "Aucune amende par oubli" },
@@ -517,6 +529,7 @@ export function opportunity({ tenue = 50, reputation = 0, edu = "aucun", telepho
 // consignes : part des consignes du jour données par le joueur (0 à 3) ; hasard : tirage du serveur (0 à 1)
 export const EMPLOI_LESSON_BONUS = .05;   // 29/12 : leçon Zandoboss « Chercher un emploi » acquise = +5 points de score
 export const PARLER_LESSON_BONUS = 1.05;  // 29/12 : leçon Zandoboss « Parler et convaincre » acquise = petits boulots +5 %
+export const MARCHE_LESSON_BONUS = 1.10;  // 29/12 : leçon Zandoboss « Vendre au marché » acquise = revente d'objets +10 %
 export function hybridSuccess(hasard, consignes, mult = 1, seuil = .5, bonus = 0) {
   const c = Math.max(0, Math.min(1, (consignes || 0) / 3));
   const score = (.5 * hasard + .5 * c) * mult + bonus;
