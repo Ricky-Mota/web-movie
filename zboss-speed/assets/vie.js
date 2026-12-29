@@ -2,7 +2,7 @@
 // simule la même vie dans le navigateur (mode démo).
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity, needsAt, newIdentity, BIRTH_GIFT,
-  SHOP, homeConso, cannotBuy, ownVehicle, opportunities, BIKE_ENERGY, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, WITHDRAW_FEE, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, DAY, walletInfo, birthShiftMs, shopView, familyOf, JOBS, payFor, cannotWork, workView, SHIFT_ENERGY, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, STUDY_ENERGY, SUPPORT_PER_DAY, HOST_MIN_AGE, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, TRAFFIC_TICKETS, trafficTicket, permitStatus, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, resultLine, OPERATORS, RECHARGES, CALL, stateView, supportDue, unpaidEffect, familyShare, FIRST_NAMES,
+  SHOP, homeConso, cannotBuy, ownVehicle, opportunities, BIKE_ENERGY, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, WITHDRAW_FEE, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, DAY, TUTORIAL_SEEN, TUTORIAL_REWARD, tutorialView, walletInfo, birthShiftMs, shopView, familyOf, JOBS, payFor, cannotWork, workView, SHIFT_ENERGY, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, STUDY_ENERGY, SUPPORT_PER_DAY, HOST_MIN_AGE, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, TRAFFIC_TICKETS, trafficTicket, permitStatus, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, resultLine, OPERATORS, RECHARGES, CALL, stateView, supportDue, unpaidEffect, familyShare, FIRST_NAMES,
   describeAction, ORDER_DONE, ORDERS, ORDERS_PER_DAY, ORDERS_CHECK_MS, dayKey, ordersToRun, cannotGiveOrder,
   VOTER_MIN_AGE, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, MARRY_MIN_AGE, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEvent, eventMoney, lifeAlbum, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, BAIL, PRISON_HOURS, RECIDIVE, policeView, applySettings, food, drawEntry, classOfWealth, classLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard,
   PAY_METHODS, cannotDeposit, cannotWithdraw, maskPhone, withdrawUsd, COMMUNES, communeView, ROLES, drawRole, roleOf,
@@ -76,6 +76,8 @@ const demo = {
     v.sortie = recoveryPlan({ makuta: d.perso.makuta, energie: d.perso.energy, age: ageYears(d.perso.neLe), blesse: !!d.blessure, prison: inPrison(d.prison), dette: d.dette || 0, lastStreet: d.lastStreet });
     v.campagnes = { maxJours: CAMPAIGN_MAX_DAYS, liste: (d.campagnes || []).filter(x => x.fin > Date.now()) };
     v.aptitudes = { valeurs: aptitudesAt(d.apt, Date.now()), liste: APTITUDES }; v.passEnergie = energyPassView(d.passFin, Date.now()); v.monnaies = moneyIn(v.perso.makuta);   // 28/12
+    d.tuto = d.tuto || { cree_le: Date.now(), vus: "[]" };   // 29/12 : tutoriel (démo)
+    v.tutoriel = tutorialView(d.tuto, { manger: !!(d.apt || d.aMange), objectif: (d.objectifs || []).length > 0 });
     return v;
   },
   viewBase(d) {
@@ -488,7 +490,7 @@ const demo = {
       this.settle(c);
       const prix = Math.round(FOOD.prix * repDiscount(d.rep || 0));
       { const no = attemptTransaction({ cost: prix, makuta: c.makuta, category: "nourriture", label: "un repas" }); if (no) throw new Error(no); }
-      c.makuta -= prix; this.flow(d, "depense", prix); c.hunger = Math.min(100, c.hunger + FOOD.faim); store.set(LS_DEMO, d);
+      c.makuta -= prix; this.flow(d, "depense", prix); c.hunger = Math.min(100, c.hunger + FOOD.faim); d.aMange = true; store.set(LS_DEMO, d);
       return this.view(d);
     }
     if (path === "/api/pass-energie") {   // 28/12 : pass énergie (démo : payé en e-makuta)
@@ -748,6 +750,18 @@ const demo = {
       c.makuta -= TAXI_FARE; c.energy -= TAXI_ENERGY; c.quartier = q;
       store.set(LS_DEMO, d); return { arrive: q, ...this.view(d) };
     }
+    if (path === "/api/tutoriel") {   // 29/12 : tutoriel des 5 premières minutes (démo)
+      const t = d.tuto = d.tuto || { cree_le: Date.now(), vus: "[]" }, T = tutorialView(t, { manger: !!(d.apt || d.aMange), objectif: (d.objectifs || []).length > 0 });
+      const vus = JSON.parse(t.vus || "[]");
+      if (body.action === "passer") t.passe = 1;
+      else if (body.action === "finir") {
+        if (T.fini) throw new Error("Tu as déjà reçu la récompense du tutoriel.");
+        if (!T.pret) throw new Error(`Encore ${T.total - T.faits} étape(s) avant la récompense.`);
+        this.settle(c); t.fini_le = Date.now(); this.addRep(d, TUTORIAL_REWARD.reputation); c.energy = Math.min(100, c.energy + TUTORIAL_REWARD.energie);
+        this.move(d, "🎓", "A fait ses premiers pas à Kinshasa (tutoriel terminé)");
+      } else if (TUTORIAL_SEEN.includes(body.etape) && !vus.includes(body.etape)) t.vus = JSON.stringify([...vus, body.etape]);
+      store.set(LS_DEMO, d); return this.view(d);
+    }
     if (path === "/api/objectif") {
       d.objectifs = d.objectifs || [];
       if (body.action === "abandonner") d.objectifs = d.objectifs.filter(r => !(r.objectif_id === body.id && !r.atteint_le));
@@ -1004,7 +1018,7 @@ function render(v) {
   ] : []).concat([["Joueur", v.compte.pseudo], ["Né le", new Date(p.neLe).toLocaleDateString("fr-FR")]])
     .map(([a, b]) => `<div class="row"><span>${a}</span><span style="text-align:right">${b}</span></div>`).join("")
     + (v.demo ? `<button class="mini" id="b-demo-die" type="button" style="margin-top:12px">💀 Simuler la mort (démo)</button>` : "");
-  renderNight(v); renderThought(v); renderNeighbors(v); renderJournal(); renderGoals(v); renderStars(); renderTrain(v); renderFoot(); renderDash(v); renderCouple(v); renderCity(v);
+  renderTuto(v); renderNight(v); renderThought(v); renderNeighbors(v); renderJournal(); renderGoals(v); renderStars(); renderTrain(v); renderFoot(); renderDash(v); renderCouple(v); renderCity(v);
   renderShop(v); renderWallet(v); renderWork(v); renderSchool(v); renderKids(v); renderCompanies(v); renderTravel(v); renderState(v); renderTips(v); renderOrders(v); renderMoves(v);
   if (!render.hashDone && ["#moves", "#nuit", "#orders", "#voisins", "#journal"].includes(location.hash)) { render.hashDone = true; setTimeout(() => goTo(location.hash.slice(1)), 300); }
   portrait(p);
@@ -1581,6 +1595,30 @@ $("nuit-card").addEventListener("click", e => {
 });
 // ---- vie sociale : le journal de Kinshasa
 let journalTab = "commune", journalData = null;
+// ---- 29/12 : tutoriel des 5 premières minutes
+function renderTuto(v) {
+  const T = v.tutoriel, box = $("tuto-card");
+  if (!T || !T.actif || v.mort) { box.hidden = true; return; }
+  box.hidden = false;
+  const next = T.etapes.find(e => !e.fait), R = T.recompense;
+  $("tuto").innerHTML = `<div class="need">${T.faits} étape${T.faits > 1 ? "s" : ""} sur ${T.total}<div class="bar"><i style="width:${T.faits / T.total * 100}%"></i></div></div>`
+    + `<ol class="tuto-steps">${T.etapes.map((e, i) => `<li class="${e.fait ? "done" : e === next ? "next" : ""}"><span class="sw" aria-hidden="true">${e.fait ? "✅" : e.icone}</span>
+      <div class="t"><b>${i + 1}. ${esc(e.titre)}</b><small>${esc(e.texte)}</small></div>
+      ${e.fait ? `<span class="ok-tag">Fait</span>` : `<button class="mini${e === next ? " fill" : ""}" data-tuto="${e.va}" data-etape="${e.id}" type="button">${esc(e.bouton)}</button>`}</li>`).join("")}</ol>`
+    + (T.pret ? `<button class="btn tuto-prize" id="b-tuto-fin" type="button">🎁 Recevoir ma récompense : +${R.reputation} de réputation et +${R.energie} d'énergie</button>`
+      : `<p class="tuto-foot">Termine les ${T.total} étapes pour gagner <b>+${R.reputation} de réputation</b> et <b>+${R.energie} d'énergie</b>. <button class="link" id="b-tuto-skip" type="button">Passer le tutoriel</button></p>`);
+}
+const tutoSeen = async etape => { try { render(await call("/api/tutoriel", { etape })); } catch (e) { } };
+$("tuto-card").addEventListener("click", async e => {
+  if (e.target.id === "b-tuto-fin") { e.target.disabled = true; return act("/api/tutoriel", { action: "finir" }, () => "🎉 Bravo ! Tu connais les bases de la vie à Kinshasa."); }
+  if (e.target.id === "b-tuto-skip") { if (confirm("Passer le tutoriel ? Tu ne recevras pas la récompense.")) act("/api/tutoriel", { action: "passer" }, () => "Tutoriel masqué. Le bloc « Que faire maintenant ? » te guide toujours."); return; }
+  const b = e.target.closest("[data-tuto]"); if (!b) return;
+  const to = b.dataset.tuto, etape = b.dataset.etape;
+  if (to === "eat") return $("b-eat").click();
+  if (to === "ville") { b.disabled = true; await tutoSeen(etape); location.href = "jouer.html"; return; }
+  goTo(SECTIONS[to] || to);
+  if (TUTORIAL_SEEN.includes(etape)) setTimeout(() => tutoSeen(etape), 900);
+});
 // ---- objectifs de vie : 3 en cours au plus, récompense en réputation
 function renderGoals(v) {
   const G = v.objectifs; if (!G) { $("goals").innerHTML = ""; return; }

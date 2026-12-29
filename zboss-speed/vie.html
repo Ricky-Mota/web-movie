@@ -135,6 +135,16 @@
     .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: #e8b02a; color: #1a1208; vertical-align: middle; }
     .chip { flex: none; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); border-radius: 99px; padding: 8px 13px; font-size: 13px; }
     .chip:disabled { color: var(--muted); opacity: .6; }
+    .card.tuto { border-color: var(--accent); background: linear-gradient(180deg, #2b1c0f, var(--panel)); }
+    .tuto-steps { list-style: none; margin: 12px 0 0; padding: 0; }
+    .tuto-steps li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .tuto-steps li:last-child { border-bottom: 0; } .tuto-steps .t { flex: 1; min-width: 0; } .tuto-steps .t b { display: block; font-size: 14px; } .tuto-steps .t small { display: block; font-size: 12.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+    .tuto-steps li.done .t b { color: var(--muted); text-decoration: line-through; } .tuto-steps li.next { background: rgba(242,163,58,.07); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
+    .tuto-steps .mini { flex-shrink: 0; min-height: 40px; } .ok-tag { font-size: 12px; color: var(--ok); flex-shrink: 0; }
+    .tuto-foot { font-size: 13px; margin: 12px 0 0; } .tuto-prize { animation: tutoPulse 1.6s ease-in-out infinite; }
+    @keyframes tutoPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(242,163,58,.5); } 50% { box-shadow: 0 0 0 8px rgba(242,163,58,0); } }
+    @media (prefers-reduced-motion: reduce) { .tuto-prize { animation: none; } }
+    @media (max-width: 560px) { .tuto-steps li { flex-wrap: wrap; } .tuto-steps .t { flex-basis: calc(100% - 56px); } .tuto-steps .mini { margin-left: 52px; } }
     .tips-card { border-color: var(--accent); background: linear-gradient(180deg, #2a1d12, var(--panel)); }
     .co { border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px 12px; margin-bottom: 10px; }
     .two-btn { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -194,6 +204,12 @@
       <nav class="quick" aria-label="Aller à">
         <button class="chip" data-to="dash" type="button">📊 Tableau de bord</button><button class="chip" data-to="nuit" type="button">☀️ Ma nuit</button><button class="chip" data-to="stars" type="button">⭐ Stars</button><button class="chip" data-to="goals" type="button">🎯 Objectifs</button><button class="chip" data-to="journal" type="button">📰 Journal</button><button class="chip" data-to="voisins" type="button">🏘️ Voisins</button><button class="chip" data-to="orders" type="button">📋 Consignes</button><button class="chip" data-to="moves" type="button">👣 Mouvements</button><button class="chip" data-to="needs" type="button">🍲 Manger</button><button class="chip" data-to="work" type="button">💼 Travail</button><button class="chip" data-to="school" type="button">🎓 École</button><button class="chip" data-to="companies" type="button">🏪 Entreprises</button><button class="chip" data-to="shop" type="button">🛍️ Magasin</button><button class="chip" data-to="inv" type="button">🏷️ Vendre</button><button class="chip" data-to="travel" type="button">🚕 Voyager</button><button class="chip" data-to="couple" type="button">💍 Couple</button><button class="chip" data-to="street" type="button">🧹 Petits boulots</button><button class="chip" data-to="home" type="button">🏠 Logement</button><button class="chip" data-to="market" type="button">🤝 Annonces</button><button class="chip" data-to="wallet" type="button">💰 Argent</button><button class="chip" data-to="state" type="button">🏛️ État et banques</button>
       </nav>
+
+      <div class="card tuto" id="tuto-card" hidden>
+        <h2>🎯 Tes premiers pas à Kinshasa</h2>
+        <p style="font-size:14px;margin:0 0 10px">5 minutes pour comprendre comment faire vivre ton personnage.</p>
+        <div id="tuto"></div>
+      </div>
 
       <div class="card" id="pensee-card" hidden>
         <h2>💭 Pensée du jour</h2>

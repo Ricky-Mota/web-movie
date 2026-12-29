@@ -140,6 +140,25 @@ export const BIRTH_USD = 5, ADMIN_FEE_USD = 2;
 export const BIRTH_GIFT = (BIRTH_USD - ADMIN_FEE_USD) * 100; // makuta (100 par $) : 300 makuta = 15 e-makuta
 // pass énergie (28/12) : 2 $ pour 30 jours. L'énergie remonte deux fois plus vite et ne descend jamais sous 20 %.
 // Obligatoire (décision de Ricky, 28/12) : le premier mois est compris dans l'entrée ; ensuite, sans pass, le personnage est bloqué.
+// 29/12 : tutoriel des 5 premières minutes (comptes de moins de 14 jours). Récompense sans argent réel : réputation et énergie.
+export const TUTORIAL = [
+  { id: "besoins", icone: "👀", titre: "Regarde ses besoins", texte: "Faim, énergie, bonheur et santé baissent avec le temps. S'ils tombent trop bas, ton personnage souffre.", bouton: "Voir ses besoins", va: "needs" },
+  { id: "manger", icone: "🍲", titre: "Nourris-le", texte: "Mange au maquis ou achète à manger au marché. Chaque aliment lui donne aussi une aptitude (écoute, force, esprit).", bouton: "Manger au maquis", va: "eat" },
+  { id: "objectif", icone: "🎯", titre: "Choisis un rêve de vie", texte: "Un objectif donne un sens à sa vie. Chaque objectif atteint rapporte de la réputation.", bouton: "Choisir un objectif", va: "goals" },
+  { id: "portefeuille", icone: "👛", titre: "Ouvre son portefeuille", texte: "Son argent en e-makuta et en francs congolais, et le pass mensuel qui le garde en vie.", bouton: "Voir le portefeuille", va: "wallet" },
+  { id: "ville", icone: "🏙️", titre: "Regarde-le vivre à Kinshasa", texte: "Ton personnage se promène dans la ville en 3D, même quand tu n'es pas là.", bouton: "Aller dans la ville", va: "ville" },
+];
+export const TUTORIAL_SEEN = ["besoins", "portefeuille", "ville"];   // étapes validées en les ouvrant ; les autres par une vraie action
+export const TUTORIAL_REWARD = { reputation: 10, energie: 30 };
+export const TUTORIAL_DAYS = 14;
+export function tutorialView(t = {}, facts = {}, now = Date.now()) {
+  let vus = []; try { vus = JSON.parse(t.vus || "[]"); } catch (e) { }
+  const etapes = TUTORIAL.map(s => ({ ...s, fait: TUTORIAL_SEEN.includes(s.id) ? vus.includes(s.id) : !!facts[s.id] }));
+  const faits = etapes.filter(e => e.fait).length, fini = !!t.fini_le;
+  const actif = !fini && !t.passe && !!t.cree_le && now - t.cree_le < TUTORIAL_DAYS * DAY;
+  return { etapes, faits, total: etapes.length, fini, actif, pret: !fini && faits === etapes.length, recompense: TUTORIAL_REWARD };
+}
+
 export const ENERGY_PASS = { usd: 2, jours: 30, plancher: 20, bonusQuart: 3, offertJours: 30 };
 // les joueurs déjà inscrits avant la règle ont aussi leur premier mois offert, compté depuis le jour de la règle
 export const PASS_RULE_START = Date.UTC(2026, 11, 28);
@@ -1181,6 +1200,7 @@ export function describeAction(path, body = {}, r = {}) {
   const D = {
     "/api/activite": () => ["🎲", "Activité : " + nm(ACTIVITIES, body.activite)],
     "/api/manger": () => ["🍲", "A mangé au maquis"],
+    "/api/tutoriel": () => body.action === "finir" ? ["🎓", "A fait ses premiers pas à Kinshasa (tutoriel terminé)"] : null,
     "/api/acheter": () => ["🛍️", "A acheté : " + nm(SHOP, body.objet)],
     "/api/porter": () => ["👕", "A changé de tenue : " + nm(SHOP, body.objet)],
     "/api/revendre": () => ["🏷️", `A revendu ${r.vendu || "un objet"}${r.gain ? " pour " + fmtMakuta(r.gain) : ""}`],
