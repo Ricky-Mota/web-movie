@@ -505,3 +505,8 @@ CREATE INDEX IF NOT EXISTS depots_le ON depots (le);
 
 -- 29/12 : tutoriel des 5 premières minutes (étapes ouvertes, récompense reçue une seule fois, ou passé)
 CREATE TABLE IF NOT EXISTS tutoriel (compte_id TEXT PRIMARY KEY, vus TEXT NOT NULL DEFAULT '[]', fini_le INTEGER, passe INTEGER NOT NULL DEFAULT 0);
+
+-- 29/12 : missions du jour. missions_jour = missions réussies (une ligne par mission et par jour de Kinshasa) ;
+-- missions_bonus = récompenses reçues ("j:AAAA-MM-JJ" pour la journée, "s:AAAA-MM-JJ" = lundi de la semaine)
+CREATE TABLE IF NOT EXISTS missions_jour (personnage_id TEXT NOT NULL, jour TEXT NOT NULL, mission_id TEXT NOT NULL, le INTEGER NOT NULL, PRIMARY KEY (personnage_id, jour, mission_id));
+CREATE TABLE IF NOT EXISTS missions_bonus (personnage_id TEXT NOT NULL, cle TEXT NOT NULL, le INTEGER NOT NULL, PRIMARY KEY (personnage_id, cle));

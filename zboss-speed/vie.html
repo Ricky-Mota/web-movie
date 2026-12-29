@@ -143,8 +143,12 @@
     .tuto-steps .mini { flex-shrink: 0; min-height: 40px; } .ok-tag { font-size: 12px; color: var(--ok); flex-shrink: 0; }
     .tuto-foot { font-size: 13px; margin: 12px 0 0; } .tuto-prize { animation: tutoPulse 1.6s ease-in-out infinite; }
     @keyframes tutoPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(242,163,58,.5); } 50% { box-shadow: 0 0 0 8px rgba(242,163,58,0); } }
+    .card.missions { border-color: rgba(79,197,138,.45); }
+    .mis-week { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid var(--line); font-size: 13.5px; }
+    .mis-week .bar { margin-top: 6px; background: rgba(255,255,255,.08); }
     @media (prefers-reduced-motion: reduce) { .tuto-prize { animation: none; } }
     @media (max-width: 560px) { .tuto-steps li { flex-wrap: wrap; } .tuto-steps .t { flex-basis: calc(100% - 56px); } .tuto-steps .mini { margin-left: 52px; } }
+    @media (max-width: 560px) { .missions .tuto-steps li { flex-wrap: nowrap; } .missions .tuto-steps .t { flex-basis: auto; } .missions .tuto-steps .mini { margin-left: 0; } }
     .tips-card { border-color: var(--accent); background: linear-gradient(180deg, #2a1d12, var(--panel)); }
     .co { border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px 12px; margin-bottom: 10px; }
     .two-btn { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -209,6 +213,11 @@
         <h2>🎯 Tes premiers pas à Kinshasa</h2>
         <p style="font-size:14px;margin:0 0 10px">5 minutes pour comprendre comment faire vivre ton personnage.</p>
         <div id="tuto"></div>
+      </div>
+      <div class="card missions" id="missions-card" hidden>
+        <h2>📅 Missions du jour</h2>
+        <p style="font-size:14px;margin:0 0 10px">3 nouvelles missions chaque jour à minuit (heure de Kinshasa). Ton personnage peut aussi les faire grâce à tes consignes.</p>
+        <div id="missions"></div>
       </div>
 
       <div class="card" id="pensee-card" hidden>

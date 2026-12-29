@@ -2,7 +2,7 @@
 // simule la même vie dans le navigateur (mode démo).
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity, needsAt, newIdentity, BIRTH_GIFT,
-  SHOP, homeConso, cannotBuy, ownVehicle, opportunities, BIKE_ENERGY, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, WITHDRAW_FEE, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, DAY, TUTORIAL_SEEN, TUTORIAL_REWARD, tutorialView, walletInfo, birthShiftMs, shopView, familyOf, JOBS, payFor, cannotWork, workView, SHIFT_ENERGY, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, STUDY_ENERGY, SUPPORT_PER_DAY, HOST_MIN_AGE, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, TRAFFIC_TICKETS, trafficTicket, permitStatus, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, resultLine, OPERATORS, RECHARGES, CALL, stateView, supportDue, unpaidEffect, familyShare, FIRST_NAMES,
+  SHOP, homeConso, cannotBuy, ownVehicle, opportunities, BIKE_ENERGY, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, WITHDRAW_FEE, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, DAY, TUTORIAL_SEEN, TUTORIAL_REWARD, tutorialView, missionsView, missionOfPath, MISSION_DAY_REWARD, MISSION_WEEK_REWARD, walletInfo, birthShiftMs, shopView, familyOf, JOBS, payFor, cannotWork, workView, SHIFT_ENERGY, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, STUDY_ENERGY, SUPPORT_PER_DAY, HOST_MIN_AGE, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, TRAFFIC_TICKETS, trafficTicket, permitStatus, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, resultLine, OPERATORS, RECHARGES, CALL, stateView, supportDue, unpaidEffect, familyShare, FIRST_NAMES,
   describeAction, ORDER_DONE, ORDERS, ORDERS_PER_DAY, ORDERS_CHECK_MS, dayKey, ordersToRun, cannotGiveOrder,
   VOTER_MIN_AGE, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, MARRY_MIN_AGE, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEvent, eventMoney, lifeAlbum, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, BAIL, PRISON_HOURS, RECIDIVE, policeView, applySettings, food, drawEntry, classOfWealth, classLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard,
   PAY_METHODS, cannotDeposit, cannotWithdraw, maskPhone, withdrawUsd, COMMUNES, communeView, ROLES, drawRole, roleOf,
@@ -78,6 +78,8 @@ const demo = {
     v.aptitudes = { valeurs: aptitudesAt(d.apt, Date.now()), liste: APTITUDES }; v.passEnergie = energyPassView(d.passFin, Date.now()); v.monnaies = moneyIn(v.perso.makuta);   // 28/12
     d.tuto = d.tuto || { cree_le: Date.now(), vus: "[]" };   // 29/12 : tutoriel (démo)
     v.tutoriel = tutorialView(d.tuto, { manger: !!(d.apt || d.aMange), objectif: (d.objectifs || []).length > 0 });
+    const mj = d.missionsJour && d.missionsJour.jour === dayKey() ? d.missionsJour.ids : [];   // 29/12 : missions du jour (démo)
+    v.missions = missionsView(d.perso.id || "demo", ageYears(d.perso.neLe), mj, d.missionsRecus || []);
     return v;
   },
   viewBase(d) {
@@ -310,6 +312,11 @@ const demo = {
     const r = await this.run(path, body);
     if (body && !["/api/inscription", "/api/connexion"].includes(path) && !path.startsWith("/api/admin/")) {
       const m = describeAction(path, body, r), d = store.get(LS_DEMO);
+      if (m && d && missionOfPath(path).length) {   // missions du jour : même règle que le serveur
+        const jour = dayKey(); if (!d.missionsJour || d.missionsJour.jour !== jour) d.missionsJour = { jour, ids: [] };
+        for (const id of missionOfPath(path)) if (!d.missionsJour.ids.includes(id)) d.missionsJour.ids.push(id);
+        store.set(LS_DEMO, d); if (r && r.missions) r.missions = this.view(d).missions;
+      }
       if (m && d) { d.mouvements = [{ ...m, par_consigne: parConsigne ? 1 : 0, le: Date.now() }, ...(d.mouvements || [])].slice(0, 100); store.set(LS_DEMO, d); return { ...r, mouvements: d.mouvements }; }
     }
     return r;
@@ -757,9 +764,16 @@ const demo = {
       else if (body.action === "finir") {
         if (T.fini) throw new Error("Tu as déjà reçu la récompense du tutoriel.");
         if (!T.pret) throw new Error(`Encore ${T.total - T.faits} étape(s) avant la récompense.`);
-        this.settle(c); t.fini_le = Date.now(); this.addRep(d, TUTORIAL_REWARD.reputation); c.energy = Math.min(100, c.energy + TUTORIAL_REWARD.energie);
-        this.move(d, "🎓", "A fait ses premiers pas à Kinshasa (tutoriel terminé)");
+        this.settle(c); t.fini_le = Date.now(); this.addRep(d, TUTORIAL_REWARD.reputation); c.energy = Math.min(100, c.energy + TUTORIAL_REWARD.energie);   // le mouvement est inscrit par call()
       } else if (TUTORIAL_SEEN.includes(body.etape) && !vus.includes(body.etape)) t.vus = JSON.stringify([...vus, body.etape]);
+      store.set(LS_DEMO, d); return this.view(d);
+    }
+    if (path === "/api/missions") {   // 29/12 : missions du jour et de la semaine (démo)
+      const M = this.view(d).missions, semaine = body.action === "semaine", R = semaine ? MISSION_WEEK_REWARD : MISSION_DAY_REWARD;
+      if (semaine ? M.semaine.recue : M.jourRecu) throw new Error("Récompense déjà reçue.");
+      if (semaine ? !M.semaine.prete : !M.jourPret) throw new Error(semaine ? `Termine tes missions ${M.semaine.but} jours cette semaine (${M.semaine.jours} pour l'instant).` : `Encore ${M.total - M.faits} mission(s) aujourd'hui.`);
+      this.settle(c); d.missionsRecus = [...(d.missionsRecus || []), semaine ? "s:" + M.semaine.debut : "j:" + M.jour].slice(-30);
+      this.addRep(d, R.reputation); c.energy = Math.min(100, c.energy + R.energie);
       store.set(LS_DEMO, d); return this.view(d);
     }
     if (path === "/api/objectif") {
@@ -1018,7 +1032,7 @@ function render(v) {
   ] : []).concat([["Joueur", v.compte.pseudo], ["Né le", new Date(p.neLe).toLocaleDateString("fr-FR")]])
     .map(([a, b]) => `<div class="row"><span>${a}</span><span style="text-align:right">${b}</span></div>`).join("")
     + (v.demo ? `<button class="mini" id="b-demo-die" type="button" style="margin-top:12px">💀 Simuler la mort (démo)</button>` : "");
-  renderTuto(v); renderNight(v); renderThought(v); renderNeighbors(v); renderJournal(); renderGoals(v); renderStars(); renderTrain(v); renderFoot(); renderDash(v); renderCouple(v); renderCity(v);
+  renderTuto(v); renderMissions(v); renderNight(v); renderThought(v); renderNeighbors(v); renderJournal(); renderGoals(v); renderStars(); renderTrain(v); renderFoot(); renderDash(v); renderCouple(v); renderCity(v);
   renderShop(v); renderWallet(v); renderWork(v); renderSchool(v); renderKids(v); renderCompanies(v); renderTravel(v); renderState(v); renderTips(v); renderOrders(v); renderMoves(v);
   if (!render.hashDone && ["#moves", "#nuit", "#orders", "#voisins", "#journal"].includes(location.hash)) { render.hashDone = true; setTimeout(() => goTo(location.hash.slice(1)), 300); }
   portrait(p);
@@ -1595,6 +1609,32 @@ $("nuit-card").addEventListener("click", e => {
 });
 // ---- vie sociale : le journal de Kinshasa
 let journalTab = "commune", journalData = null;
+// ---- 29/12 : missions du jour (3 par jour) et de la semaine (5 jours réussis)
+function renderMissions(v) {
+  const M = v.missions, box = $("missions-card");
+  if (!M || v.mort || (v.tutoriel && v.tutoriel.actif)) { box.hidden = true; return; }
+  box.hidden = false;
+  const R = M.recompense, RS = M.recompenseSemaine, W = M.semaine, next = M.liste.find(m => !m.fait);
+  const gain = r => `+${r.reputation} de réputation et +${r.energie} d'énergie`;
+  $("missions").innerHTML = `<div class="need">${M.faits} mission${M.faits > 1 ? "s" : ""} sur ${M.total}<div class="bar"><i style="width:${M.faits / M.total * 100}%"></i></div></div>`
+    + `<ol class="tuto-steps">${M.liste.map(m => `<li class="${m.fait ? "done" : m === next ? "next" : ""}"><span class="sw" aria-hidden="true">${m.fait ? "✅" : m.icone}</span>
+      <span class="t"><b>${esc(m.titre)}</b></span>
+      ${m.fait ? `<span class="ok-tag">Fait</span>` : `<button class="mini${m === next ? " fill" : ""}" data-mis="${m.va}" type="button">Y aller</button>`}</li>`).join("")}</ol>`
+    + (M.jourPret ? `<button class="btn tuto-prize" id="b-mis-jour" type="button">🎁 Recevoir : ${gain(R)}</button>`
+      : M.jourRecu ? `<p class="tuto-foot">✅ Missions du jour réussies. Reviens demain pour 3 nouvelles missions.</p>`
+      : `<p class="tuto-foot">Réussis les ${M.total} missions pour gagner <b>${gain(R)}</b>.</p>`)
+    + `<div class="mis-week">🏆 <b>Semaine :</b> missions réussies ${W.jours} jour${W.jours > 1 ? "s" : ""} sur ${W.but}<div class="bar"><i style="width:${Math.min(1, W.jours / W.but) * 100}%"></i></div>`
+    + (W.prete ? `<button class="btn tuto-prize" id="b-mis-semaine" type="button" style="margin-top:10px">🏆 Recevoir la récompense de la semaine : ${gain(RS)}</button>`
+      : W.recue ? `<p class="tuto-foot">Récompense de la semaine reçue. La prochaine semaine commence lundi.</p>`
+      : `<p class="tuto-foot" style="margin-top:6px">${W.but} jours réussis dans la semaine (lundi à dimanche) = <b>${gain(RS)}</b>.</p>`) + `</div>`;
+}
+$("missions-card").addEventListener("click", e => {
+  if (e.target.id === "b-mis-jour") { e.target.disabled = true; return act("/api/missions", { action: "jour" }, () => "🏅 Bravo ! Missions du jour réussies."); }
+  if (e.target.id === "b-mis-semaine") { e.target.disabled = true; return act("/api/missions", { action: "semaine" }, () => "🏆 Superbe semaine ! Récompense reçue."); }
+  const b = e.target.closest("[data-mis]"); if (!b) return;
+  if (b.dataset.mis === "eat") return $("b-eat").click();
+  goTo(SECTIONS[b.dataset.mis] || b.dataset.mis);
+});
 // ---- 29/12 : tutoriel des 5 premières minutes
 function renderTuto(v) {
   const T = v.tutoriel, box = $("tuto-card");
