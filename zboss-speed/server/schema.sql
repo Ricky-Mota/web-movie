@@ -502,3 +502,6 @@ CREATE TABLE IF NOT EXISTS presences (compte_id TEXT NOT NULL, jour TEXT NOT NUL
 CREATE INDEX IF NOT EXISTS presences_jour ON presences (jour);
 CREATE INDEX IF NOT EXISTS comptes_cree_le ON comptes (cree_le);
 CREATE INDEX IF NOT EXISTS depots_le ON depots (le);
+
+-- 29/12 : tutoriel des 5 premières minutes (étapes ouvertes, récompense reçue une seule fois, ou passé)
+CREATE TABLE IF NOT EXISTS tutoriel (compte_id TEXT PRIMARY KEY, vus TEXT NOT NULL DEFAULT '[]', fini_le INTEGER, passe INTEGER NOT NULL DEFAULT 0);

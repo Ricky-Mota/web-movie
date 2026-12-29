@@ -2,7 +2,7 @@
 // Le serveur est l'arbitre : il décide de l'âge, des talents et de l'argent ; le téléphone ne fait qu'afficher.
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity,
-  needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, moneySummary, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, passBlocked, passGraceEnd, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
+  needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, moneySummary, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, TUTORIAL, TUTORIAL_SEEN, TUTORIAL_REWARD, tutorialView, ENERGY_PASS, APTITUDES, passBlocked, passGraceEnd, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
   attemptTransaction, EMERGENCY_CARE, debtWithheld, recoveryPlan, simulatedDepositBlocked,
   describeAction, ORDER_DONE, ORDERS, ORDERS_PER_DAY, ORDERS_CHECK_MS, dayKey, ordersToRun, cannotGiveOrder,
   PAY_METHODS, cannotDeposit, cannotWithdraw, maskPhone, withdrawUsd, COMMUNES, communeView, ROLES, drawRole, roleOf,
@@ -662,6 +662,8 @@ async function loadCharacter(db, id) {
   const fin = await publicFinance(db, Date.now());
   const train = await db.prepare(`SELECT * FROM train_de_vie WHERE personnage_id = ?`).bind(id).first();
   const apt = await db.prepare(`SELECT * FROM aptitudes WHERE personnage_id = ?`).bind(id).first().catch(() => null);
+  const tuto = await db.prepare(`SELECT c.cree_le, t.vus, t.fini_le, t.passe, EXISTS (SELECT 1 FROM transactions WHERE de_id = ?1 AND motif = 'repas au maquis') AS repas
+    FROM personnages p JOIN comptes c ON c.id = p.compte_id LEFT JOIN tutoriel t ON t.compte_id = c.id WHERE p.id = ?1`).bind(id).first().catch(() => null);
   const pass = await db.prepare(`SELECT fin FROM pass_energie WHERE personnage_id = ?`).bind(id).first().catch(() => null);
   const blessure = await db.prepare(`SELECT le, vitesse FROM blessures WHERE personnage_id = ?`).bind(id).first();
   const dt = await db.prepare(`SELECT montant FROM dettes WHERE personnage_id = ?`).bind(id).first();
@@ -696,7 +698,7 @@ async function loadCharacter(db, id) {
   const conjoint = p.conjoint_id ? await db.prepare(`SELECT p.prenom, p.nom, p.sexe, c.pseudo FROM personnages p LEFT JOIN comptes c ON c.id = p.compte_id WHERE p.id = ?`).bind(p.conjoint_id).first() : null;
   const { results: dmIn } = await db.prepare(`SELECT d.id, d.le, p.prenom, p.nom, p.sexe, c.pseudo FROM demandes_mariage d JOIN personnages p ON p.id = d.de_id LEFT JOIN comptes c ON c.id = p.compte_id WHERE d.vers_id = ? AND d.statut = 'attente' ORDER BY d.le DESC`).bind(id).all();
   const { results: dmOut } = await db.prepare(`SELECT d.id, d.le, p.prenom, p.nom, c.pseudo FROM demandes_mariage d JOIN personnages p ON p.id = d.vers_id LEFT JOIN comptes c ON c.id = p.compte_id WHERE d.de_id = ? AND d.statut = 'attente' ORDER BY d.le DESC`).bind(id).all();
-  return { apt, passFin: pass ? pass.fin : null, blessure, dette: dt ? dt.montant : 0, origine, flux, logement, lastStreet: lastStreet && lastStreet.le, annonces, reputation, couple: { conjoint, recues: dmIn, envoyees: dmOut }, p, tal, inv, dep, ret, gui, job, lastShift: last && last.le, enr, dip: dip.map(d => d.formation_id), ptsPermis, kids, par, sibs, ent, aVendre, offres, boss, comptes, cand, pub, elec, policiers: pol.n, casier,
+  return { apt, tuto, passFin: pass ? pass.fin : null, blessure, dette: dt ? dt.montant : 0, origine, flux, logement, lastStreet: lastStreet && lastStreet.le, annonces, reputation, couple: { conjoint, recues: dmIn, envoyees: dmOut }, p, tal, inv, dep, ret, gui, job, lastShift: last && last.le, enr, dip: dip.map(d => d.formation_id), ptsPermis, kids, par, sibs, ent, aVendre, offres, boss, comptes, cand, pub, elec, policiers: pol.n, casier,
     consignes: { jour, liste: ord.map(o => o.ordre), journal }, mouvements: mv, notifications: notif.n, fid, motsRecus, motsEnvoyes, objectifs, mandat, dus: dus.n, fin, train, campagnes };
 }
 // ce que mesurent les objectifs de vie
@@ -889,6 +891,7 @@ function view(compte, ch, now) { const v = viewBase(compte, ch, now); v.objectif
   v.pause = CLOCK.pause;
   v.aptitudes = { valeurs: aptitudesAt(ch.apt, now), liste: APTITUDES };
   v.passEnergie = energyPassView(ch.passFin, now, ch.origine && ch.origine.arrive_le);
+  v.tutoriel = tutorialView(ch.tuto || {}, { manger: !!(ch.apt || (ch.tuto && ch.tuto.repas)), objectif: (ch.objectifs || []).length > 0 }, now);
   v.monnaies = moneyIn(ch.p.makuta);
   v.atouts = opportunities({ ids: (ch.inv || []).map(x => x.objet_id), diplomas: ch.dip || [], tenue: ch.train ? ch.train.tenue : 40, vitalite: ch.train ? ch.train.vitalite : 50, reputation: ch.reputation || 0 });
   v.blessure = ch.blessure ? { le: ch.blessure.le, vitesse: ch.blessure.vitesse } : null;
@@ -1641,6 +1644,25 @@ const worker = {
         return json(h, 200, { ...view(compte, await loadCharacter(db, p.id), Date.now()), serieBonus: sk.bonus ? { jours: sk.serie, makuta: sk.bonus } : null });
       }
       // ---- vie sociale : journal, voisins, petits mots
+      // 29/12 : tutoriel des 5 premières minutes
+      if (url.pathname === "/api/tutoriel" && req.method === "POST") {
+        const T = tutorialView(ch.tuto || {}, { manger: !!(ch.apt || (ch.tuto && ch.tuto.repas)), objectif: (ch.objectifs || []).length > 0 }, now);
+        const up = (vus, fini, passe) => db.prepare(`INSERT INTO tutoriel (compte_id, vus, fini_le, passe) VALUES (?, ?, ?, ?)
+          ON CONFLICT (compte_id) DO UPDATE SET vus = excluded.vus, fini_le = COALESCE(tutoriel.fini_le, excluded.fini_le), passe = MAX(tutoriel.passe, excluded.passe)`).bind(compte.id, vus, fini, passe);
+        const vus = T.etapes.filter(e => e.fait && TUTORIAL_SEEN.includes(e.id)).map(e => e.id);
+        if (body.action === "passer") await up(JSON.stringify(vus), null, 1).run();
+        else if (body.action === "finir") {
+          if (T.fini) return fail(h, 409, "Tu as déjà reçu la récompense du tutoriel.");
+          if (!T.pret) return fail(h, 409, `Encore ${T.total - T.faits} étape(s) avant la récompense.`);
+          await settle(db, p, now);
+          await db.batch([up(JSON.stringify(vus), now, 0), repSt(db, p.id, TUTORIAL_REWARD.reputation, now),
+            db.prepare(`UPDATE personnages SET energie = MIN(100, energie + ?) WHERE id = ?`).bind(TUTORIAL_REWARD.energie, p.id)]);
+        } else {
+          if (!TUTORIAL_SEEN.includes(body.etape)) return fail(h, 400, "Étape inconnue.");
+          if (!vus.includes(body.etape)) await up(JSON.stringify([...vus, body.etape]), null, 0).run();
+        }
+        return json(h, 200, view(compte, await loadCharacter(db, p.id), now));
+      }
       if (url.pathname === "/api/objectif" && req.method === "POST") {
         const id = String(body.id || "");
         if (body.action === "abandonner") await db.prepare(`DELETE FROM objectifs WHERE personnage_id = ? AND objectif_id = ? AND atteint_le IS NULL`).bind(p.id, id).run();
