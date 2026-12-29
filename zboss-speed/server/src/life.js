@@ -225,7 +225,19 @@ export const ZANDOBOSS_LESSONS = [
       { q: "Si ton personnage ne mange pas, ses aptitudes…", choix: ["Baissent chaque jour", "Restent pour toujours", "Doublent"], bonne: 0 },
       { q: "Quand le faire manger pour l'aider à être embauché ?", choix: ["Le matin, avant de postuler", "Le soir, après la journée", "Une fois par semaine"], bonne: 0 },
     ] },
-  { id: "budget", num: 3, titre: "Tenir son budget", apprend: "Dépenses, épargne, réserve du mois", effet: "Alerte avant le blocage" },
+  { id: "budget", num: 3, titre: "Tenir son budget", apprend: "Dépenses, épargne, réserve du mois", effet: "Complicité +10 et alerte avant le blocage", gratuite: true,
+    pages: [
+      { titre: "Ce qui sort chaque mois", texte: "Vivre, c'est dépenser. Chaque mois, ton personnage paie son pass mensuel (2 $). Chaque semaine, il paie son loyer s'il loue. Chaque jour, il mange. Commence par faire la liste de ces dépenses obligatoires." },
+      { titre: "La réserve du mois", texte: "Avant de faire plaisir, garde de côté de quoi payer le prochain pass et le prochain loyer. C'est sa réserve. Sans elle, son pass s'arrête et il est bloqué ; sans loyer, il est expulsé." },
+      { titre: "Épargner à la banque", texte: "L'argent qui traîne dans la poche se dépense vite. Mets la réserve à la banque : elle y est plus à l'abri et rapporte un peu. Une consigne utile : « Épargne à la banque »." },
+      { titre: "Besoins d'abord, envies ensuite", texte: "D'abord les besoins (manger, pass, loyer), ensuite les envies (beaux habits, sorties). Une fois cette leçon acquise, une alerte te prévient 5 jours avant la fin du pass ou 2 jours avant le loyer si l'argent ne suffit pas." },
+    ],
+    quiz: [
+      { q: "Quelle dépense est obligatoire chaque mois ?", choix: ["Un nouveau maillot", "Le pass mensuel de 2 $", "Une sortie en boîte"], bonne: 1 },
+      { q: "La « réserve du mois », c'est…", choix: ["L'argent gardé pour le pass et le loyer", "L'argent des cadeaux", "Ce qu'on dépense le premier jour"], bonne: 0 },
+      { q: "Que se passe-t-il si le loyer n'est pas payé ?", choix: ["Rien", "Il reçoit une prime", "Il est expulsé"], bonne: 2 },
+      { q: "Dans quel ordre dépenser ?", choix: ["Les envies d'abord", "Les besoins d'abord, les envies ensuite", "Tout dépenser tout de suite"], bonne: 1 },
+    ] },
   { id: "emploi", num: 4, titre: "Chercher un emploi", apprend: "Tenue, ponctualité, présentation", effet: "Embauche +5 points" },
   { id: "parler", num: 5, titre: "Parler et convaincre", apprend: "Écouter, répondre, négocier", effet: "Ventes +5 %" },
   { id: "marche", num: 6, titre: "Vendre au marché", apprend: "Coût, prix, marge", effet: "Petit commerce débloqué" },
@@ -240,6 +252,16 @@ export const ZANDOBOSS_PASS = 3 / 4;                 // 3 bonnes réponses sur 4
 export const ZANDOBOSS_REVIEW_DAYS = [3, 7, 21, 60];  // révisions espacées (jours après la réussite, puis après chaque révision)
 export const ZANDOBOSS_VALUE = 10, ZANDOBOSS_FLOOR = 5, ZANDOBOSS_DECAY_DAYS = 2;   // -1 point tous les 2 jours de retard, jamais sous 5
 export const hasLesson = (rows, id) => (rows || []).some(r => r.lecon_id === id && r.reussie_le);
+// 29/12 : leçon 3 « Tenir son budget » acquise = alerte quand l'argent ne suffit pas pour le pass (5 jours avant) ou le loyer (2 jours avant)
+export function budgetAlert({ pass = null, logement = null, makuta = 0 } = {}, now = Date.now()) {
+  const out = [], prixPass = pass ? pass.makuta || 0 : 0;
+  if (pass && !pass.bloque && pass.joursRestants <= 5 && makuta < prixPass) out.push(`⚡ Son pass se termine dans ${pass.joursRestants} jour(s) et il lui manque ${Math.ceil(prixPass - makuta)} e-makuta pour le renouveler.`);
+  if (logement && logement.statut === "loue" && logement.paye_jusqu && logement.paye_jusqu - now <= 2 * DAY && makuta < (logement.loyer || 0)) {
+    const j = Math.max(0, Math.ceil((logement.paye_jusqu - now) / DAY));
+    out.push(`🏠 Le loyer (${logement.loyer} e-makuta) est dû ${j ? `dans ${j} jour(s)` : "maintenant"} et il n'a pas assez d'argent.`);
+  }
+  return out;
+}
 export const lessonOf = id => ZANDOBOSS_LESSONS.find(l => l.id === id && l.quiz);
 export function gradeLesson(lesson, reponses = []) {
   const corrections = lesson.quiz.map((x, i) => ({ ok: Number(reponses[i]) === x.bonne, bonne: x.choix[x.bonne] }));
