@@ -140,12 +140,12 @@ export const BIRTH_USD = 5, ADMIN_FEE_USD = 2;
 export const BIRTH_GIFT = (BIRTH_USD - ADMIN_FEE_USD) * 100; // makuta (100 par $) : 300 makuta = 15 e-makuta
 // pass énergie (28/12) : 2 $ pour 30 jours. L'énergie remonte deux fois plus vite et ne descend jamais sous 20 %.
 // Obligatoire (décision de Ricky, 28/12) : le premier mois est compris dans l'entrée ; ensuite, sans pass, le personnage est bloqué.
-// 29/12 : tutoriel des 5 premières minutes (comptes de moins de 14 jours). Récompense sans argent réel : réputation et énergie.
+// 29/12 : tutoriel des 5 premières minutes (comptes de moins de 14 jours). Récompense sans argent réel : réputation et énergie (un cadeau n'est jamais retirable, feuille de route du 28/12).
 export const TUTORIAL = [
   { id: "besoins", icone: "👀", titre: "Regarde ses besoins", texte: "Faim, énergie, bonheur et santé baissent avec le temps. S'ils tombent trop bas, ton personnage souffre.", bouton: "Voir ses besoins", va: "needs" },
-  { id: "manger", icone: "🍲", titre: "Nourris-le", texte: "Mange au maquis ou achète à manger au marché. Chaque aliment lui donne aussi une aptitude (écoute, force, esprit).", bouton: "Manger au maquis", va: "eat" },
-  { id: "objectif", icone: "🎯", titre: "Choisis un rêve de vie", texte: "Un objectif donne un sens à sa vie. Chaque objectif atteint rapporte de la réputation.", bouton: "Choisir un objectif", va: "goals" },
-  { id: "portefeuille", icone: "👛", titre: "Ouvre son portefeuille", texte: "Son argent en e-makuta et en francs congolais, et le pass mensuel qui le garde en vie.", bouton: "Voir le portefeuille", va: "wallet" },
+  { id: "manger", icone: "🍲", titre: "Nourris-le", texte: "Mange au maquis ou achète à manger au marché. Chaque aliment lui donne une aptitude (écoute, force, esprit) pour la journée : il faut la renouveler chaque jour, alors qu'une formation s'acquiert une fois pour toutes.", bouton: "Manger au maquis", va: "eat" },
+  { id: "objectif", icone: "🎯", titre: "Choisis un rêve de vie", texte: "Un objectif donne un sens à sa vie. Chaque objectif atteint rapporte de la réputation, qui l'aide à être embauché et à mieux vendre.", bouton: "Choisir un objectif", va: "goals" },
+  { id: "portefeuille", icone: "👛", titre: "Ouvre son portefeuille", texte: "Son argent en e-makuta et en francs congolais, et l'abonnement mensuel qui le garde en vie. Vivre, c'est dépenser de l'argent que l'on récupère ou non.", bouton: "Voir le portefeuille", va: "wallet" },
   { id: "ville", icone: "🏙️", titre: "Regarde-le vivre à Kinshasa", texte: "Ton personnage se promène dans la ville en 3D, même quand tu n'es pas là.", bouton: "Aller dans la ville", va: "ville" },
 ];
 export const TUTORIAL_SEEN = ["besoins", "portefeuille", "ville"];   // étapes validées en les ouvrant ; les autres par une vraie action
