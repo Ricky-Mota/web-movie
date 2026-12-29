@@ -510,3 +510,6 @@ CREATE TABLE IF NOT EXISTS tutoriel (compte_id TEXT PRIMARY KEY, vus TEXT NOT NU
 -- missions_bonus = récompenses reçues ("j:AAAA-MM-JJ" pour la journée, "s:AAAA-MM-JJ" = lundi de la semaine)
 CREATE TABLE IF NOT EXISTS missions_jour (personnage_id TEXT NOT NULL, jour TEXT NOT NULL, mission_id TEXT NOT NULL, le INTEGER NOT NULL, PRIMARY KEY (personnage_id, jour, mission_id));
 CREATE TABLE IF NOT EXISTS missions_bonus (personnage_id TEXT NOT NULL, cle TEXT NOT NULL, le INTEGER NOT NULL, PRIMARY KEY (personnage_id, cle));
+
+-- 29/12 : centre de formation Zandoboss. Une ligne par leçon réussie ; niveau = nombre de révisions réussies.
+CREATE TABLE IF NOT EXISTS zandoboss (personnage_id TEXT NOT NULL, lecon_id TEXT NOT NULL, reussie_le INTEGER NOT NULL, score INTEGER NOT NULL, niveau INTEGER NOT NULL DEFAULT 0, revision_due INTEGER NOT NULL, essais INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (personnage_id, lecon_id));

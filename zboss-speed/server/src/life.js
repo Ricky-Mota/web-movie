@@ -194,6 +194,62 @@ export function missionsView(pid, age, faits = [], recus = [], now = Date.now())
     recompense: MISSION_DAY_REWARD, recompenseSemaine: MISSION_WEEK_REWARD };
 }
 
+// 29/12 : centre de formation Zandoboss (feuille de route, sections 4 et 5). Le joueur réel apprend une leçon courte,
+// répond de mémoire à un petit quiz, voit la correction tout de suite, puis révise quelques jours plus tard.
+// Une leçon réussie s'acquiert une fois pour toutes, mais sa valeur baisse lentement si on ne la révise pas.
+// Chaque leçon fait monter la jauge Complicité (0 à 100), qui compte dans la réussite (embauche).
+export const ZANDOBOSS_LESSONS = [
+  { id: "consigne", num: 1, titre: "Bien donner une consigne", apprend: "Dire quoi faire, quand et pourquoi", effet: "Complicité +10", gratuite: true,
+    pages: [
+      { titre: "Dis QUOI faire", texte: "Ton personnage ne devine pas. Une consigne claire dit une action précise : « Va travailler » plutôt que « Fais quelque chose »." },
+      { titre: "Dis QUAND le faire", texte: "Une bonne consigne dit aussi à quel moment agir : « Mange au maquis quand tu as faim », « Soigne-toi si ta santé baisse »." },
+      { titre: "Sache POURQUOI", texte: "Choisis la consigne qui sert ton but du moment. Tu veux payer ton abonnement ? « Épargne à la banque ». Tu cherches un emploi ? « Va travailler dès que possible »." },
+      { titre: "Le bon moment : le matin", texte: "Tu peux donner 3 consignes par jour. Donne-les le matin : ton personnage les suit toute la journée, et elles comptent dans ses chances d'être embauché ce jour-là." },
+    ],
+    quiz: [
+      { q: "Une bonne consigne dit…", choix: ["Seulement quoi faire", "Quoi faire, quand et pourquoi", "Rien : le personnage devine"], bonne: 1 },
+      { q: "Laquelle est la meilleure consigne ?", choix: ["« Mange au maquis quand j'ai faim »", "« Mange »", "« Fais ce que tu veux »"], bonne: 0 },
+      { q: "Combien de consignes peux-tu donner par jour ?", choix: ["1", "10", "3"], bonne: 2 },
+      { q: "Quand donner tes consignes pour aider une candidature ?", choix: ["Le soir, après la candidature", "Le matin, avant de postuler", "Ça ne change rien"], bonne: 1 },
+    ] },
+  { id: "manger", num: 2, titre: "Bien manger pour réussir", apprend: "Choisir le bon plat avant l'effort", effet: "Aptitudes plus durables" },
+  { id: "budget", num: 3, titre: "Tenir son budget", apprend: "Dépenses, épargne, réserve du mois", effet: "Alerte avant le blocage" },
+  { id: "emploi", num: 4, titre: "Chercher un emploi", apprend: "Tenue, ponctualité, présentation", effet: "Embauche +5 points" },
+  { id: "parler", num: 5, titre: "Parler et convaincre", apprend: "Écouter, répondre, négocier", effet: "Ventes +5 %" },
+  { id: "marche", num: 6, titre: "Vendre au marché", apprend: "Coût, prix, marge", effet: "Petit commerce débloqué" },
+  { id: "entreprise", num: 7, titre: "Créer son entreprise", apprend: "Capital, clients, employés", effet: "Ouverture d'entreprise" },
+  { id: "equipe", num: 8, titre: "Diriger une équipe", apprend: "Recruter, payer, motiver", effet: "Recettes +5 %" },
+  { id: "impots", num: 9, titre: "Payer ses impôts", apprend: "Salaire, recettes, TVA", effet: "Aucune amende par oubli" },
+  { id: "arnaques", num: 10, titre: "Éviter les arnaques", apprend: "Faux cadeaux, vols, promesses", effet: "Risque de perte réduit" },
+  { id: "sante", num: 11, titre: "Santé et hygiène", apprend: "Paludisme, eau propre, repos", effet: "Maladies moins fréquentes" },
+  { id: "investir", num: 12, titre: "Investir avec prudence", apprend: "Risque, patience, diversification", effet: "Accès au marché des parts" },
+];
+export const ZANDOBOSS_PASS = 3 / 4;                 // 3 bonnes réponses sur 4 pour réussir
+export const ZANDOBOSS_REVIEW_DAYS = [3, 7, 21, 60];  // révisions espacées (jours après la réussite, puis après chaque révision)
+export const ZANDOBOSS_VALUE = 10, ZANDOBOSS_FLOOR = 5, ZANDOBOSS_DECAY_DAYS = 2;   // -1 point tous les 2 jours de retard, jamais sous 5
+export const lessonOf = id => ZANDOBOSS_LESSONS.find(l => l.id === id && l.quiz);
+export function gradeLesson(lesson, reponses = []) {
+  const corrections = lesson.quiz.map((x, i) => ({ ok: Number(reponses[i]) === x.bonne, bonne: x.choix[x.bonne] }));
+  const score = corrections.filter(c => c.ok).length;
+  return { score, total: lesson.quiz.length, reussi: score / lesson.quiz.length >= ZANDOBOSS_PASS, corrections };
+}
+// ligne enregistrée : { lecon_id, reussie_le, niveau, revision_due }
+export function lessonValue(row, now = Date.now()) {
+  if (!row || !row.reussie_le) return 0;
+  const late = Math.max(0, now - row.revision_due) / 864e5;
+  return Math.max(ZANDOBOSS_FLOOR, ZANDOBOSS_VALUE - Math.floor(late / ZANDOBOSS_DECAY_DAYS));
+}
+export const nextReview = (niveau, now) => now + ZANDOBOSS_REVIEW_DAYS[Math.min(niveau, ZANDOBOSS_REVIEW_DAYS.length - 1)] * 864e5;
+export function zandobossView(rows = [], now = Date.now()) {
+  const by = Object.fromEntries(rows.map(r => [r.lecon_id, r]));
+  const lecons = ZANDOBOSS_LESSONS.map(l => {
+    const r = by[l.id], acquise = !!(r && r.reussie_le);
+    return { id: l.id, num: l.num, titre: l.titre, apprend: l.apprend, effet: l.effet, ouverte: !!l.quiz, gratuite: !!l.gratuite, acquise,
+      valeur: lessonValue(r, now), revision: acquise ? { due: r.revision_due, aFaire: now >= r.revision_due, jours: Math.max(0, Math.ceil((r.revision_due - now) / 864e5)), niveau: r.niveau || 0 } : null };
+  });
+  return { lecons, complicite: Math.min(100, lecons.reduce((a, l) => a + l.valeur, 0)) };
+}
+
 export const ENERGY_PASS = { usd: 2, jours: 30, plancher: 20, bonusQuart: 3, offertJours: 30 };
 // les joueurs déjà inscrits avant la règle ont aussi leur premier mois offert, compté depuis le jour de la règle
 export const PASS_RULE_START = Date.UTC(2026, 11, 28);
@@ -386,7 +442,7 @@ export function publicHousing(classe, r = Math.random) {
 
 // ---- réussite : 50 % hasard du serveur, 50 % consignes du joueur, pondérées par les atouts du personnage
 // atouts : tenue (présence physique), comportement (réputation), études, téléphone (accès aux offres et aux réseaux)
-export function opportunity({ tenue = 50, reputation = 0, edu = "aucun", telephone = false, smartphone = false, aptitudes = null } = {}) {
+export function opportunity({ tenue = 50, reputation = 0, edu = "aucun", telephone = false, smartphone = false, aptitudes = null, complicite = 0 } = {}) {
   const a = aptitudes || {};
   const parts = {
     alimentation: ((a.ecoute || 0) * .10 + (a.force || 0) * .05 + (a.esprit || 0) * .05) / 100,   // 28/12 : bien nourri, il comprend et suit mieux tes consignes
@@ -394,6 +450,7 @@ export function opportunity({ tenue = 50, reputation = 0, edu = "aucun", telepho
     comportement: reputation >= REP_GOOD ? .15 : reputation >= 10 ? .05 : reputation <= REP_BAD ? -.25 : 0,
     etudes: [0, .03, .1, .2, .25][Math.max(0, eduRank(edu))] || 0,
     telephone: smartphone ? .15 : telephone ? .07 : -.05,
+    complicite: Math.max(0, Math.min(100, complicite)) / 100 * .2,   // 29/12 : leçons du centre Zandoboss (jusqu'à +0,2)
   };
   const m = 1 + Object.values(parts).reduce((a, b) => a + b, 0);
   return { multiplicateur: Math.round(Math.max(.5, Math.min(1.8, m)) * 100) / 100, parts };
@@ -1235,6 +1292,7 @@ export function describeAction(path, body = {}, r = {}) {
   const D = {
     "/api/activite": () => ["🎲", "Activité : " + nm(ACTIVITIES, body.activite)],
     "/api/manger": () => ["🍲", "A mangé au maquis"],
+    "/api/zandoboss": () => r.resultat && r.resultat.reussi && r.resultat.change ? ["🏫", (r.resultat.revision ? "A révisé la leçon « " : "A réussi la leçon « ") + ((ZANDOBOSS_LESSONS.find(l => l.id === body.lecon) || {}).titre || "") + " » au centre Zandoboss"] : null,
     "/api/missions": () => body.action === "semaine" ? ["🏆", "A réussi ses missions de la semaine"] : ["🏅", "A réussi ses missions du jour"],
     "/api/tutoriel": () => body.action === "finir" ? ["🎓", "A fait ses premiers pas à Kinshasa (tutoriel terminé)"] : null,
     "/api/acheter": () => ["🛍️", "A acheté : " + nm(SHOP, body.objet)],
