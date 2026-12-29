@@ -212,7 +212,19 @@ export const ZANDOBOSS_LESSONS = [
       { q: "Combien de consignes peux-tu donner par jour ?", choix: ["1", "10", "3"], bonne: 2 },
       { q: "Quand donner tes consignes pour aider une candidature ?", choix: ["Le soir, après la candidature", "Le matin, avant de postuler", "Ça ne change rien"], bonne: 1 },
     ] },
-  { id: "manger", num: 2, titre: "Bien manger pour réussir", apprend: "Choisir le bon plat avant l'effort", effet: "Aptitudes plus durables" },
+  { id: "manger", num: 2, titre: "Bien manger pour réussir", apprend: "Choisir le bon plat avant l'effort", effet: "Complicité +10 et aptitudes plus durables", gratuite: true,
+    pages: [
+      { titre: "Chaque plat donne une aptitude", texte: "Manger ne sert pas qu'à calmer la faim. Chaque plat donne des points d'aptitude : 👂 l'écoute (il suit mieux tes consignes), 💪 la force (il tient mieux au travail) et 🧠 l'esprit (il apprend mieux)." },
+      { titre: "Choisis selon l'effort", texte: "Avant une journée de travail, choisis la force : fufu, poisson salé et pondu, ou riz, haricots et sombe. Avant l'école ou une formation, choisis l'esprit : beignets et thé, mangues et bananes. Le poulet mayo et chikwangue donne un peu de tout, mais il coûte plus cher." },
+      { titre: "Les aptitudes s'usent", texte: "Une aptitude perd 10 points par jour et ne dépasse jamais 100. C'est comme un téléphone : il faut le recharger chaque jour. Un seul grand repas ne suffit pas pour toute la semaine." },
+      { titre: "Mange AVANT l'effort", texte: "Les aptitudes comptent dans ses chances d'être embauché. Fais-le manger le matin, avant de postuler ou de travailler, pas le soir après. Une fois cette leçon acquise, ses aptitudes s'usent moins vite : 7 points par jour au lieu de 10." },
+    ],
+    quiz: [
+      { q: "Quel plat donne le plus de force ?", choix: ["Un sachet d'eau fraîche", "Beignets et thé", "Fufu, poisson salé, pondu"], bonne: 2 },
+      { q: "L'aptitude « écoute » sert à…", choix: ["Tenir au travail", "Mieux suivre tes consignes", "Payer moins cher"], bonne: 1 },
+      { q: "Si ton personnage ne mange pas, ses aptitudes…", choix: ["Baissent chaque jour", "Restent pour toujours", "Doublent"], bonne: 0 },
+      { q: "Quand le faire manger pour l'aider à être embauché ?", choix: ["Le matin, avant de postuler", "Le soir, après la journée", "Une fois par semaine"], bonne: 0 },
+    ] },
   { id: "budget", num: 3, titre: "Tenir son budget", apprend: "Dépenses, épargne, réserve du mois", effet: "Alerte avant le blocage" },
   { id: "emploi", num: 4, titre: "Chercher un emploi", apprend: "Tenue, ponctualité, présentation", effet: "Embauche +5 points" },
   { id: "parler", num: 5, titre: "Parler et convaincre", apprend: "Écouter, répondre, négocier", effet: "Ventes +5 %" },
@@ -227,6 +239,7 @@ export const ZANDOBOSS_LESSONS = [
 export const ZANDOBOSS_PASS = 3 / 4;                 // 3 bonnes réponses sur 4 pour réussir
 export const ZANDOBOSS_REVIEW_DAYS = [3, 7, 21, 60];  // révisions espacées (jours après la réussite, puis après chaque révision)
 export const ZANDOBOSS_VALUE = 10, ZANDOBOSS_FLOOR = 5, ZANDOBOSS_DECAY_DAYS = 2;   // -1 point tous les 2 jours de retard, jamais sous 5
+export const hasLesson = (rows, id) => (rows || []).some(r => r.lecon_id === id && r.reussie_le);
 export const lessonOf = id => ZANDOBOSS_LESSONS.find(l => l.id === id && l.quiz);
 export function gradeLesson(lesson, reponses = []) {
   const corrections = lesson.quiz.map((x, i) => ({ ok: Number(reponses[i]) === x.bonne, bonne: x.choix[x.bonne] }));
@@ -639,13 +652,13 @@ export const APTITUDES = [
   { id: "force", nom: "Force", icone: "💪", aide: "Il tient mieux au travail." },
   { id: "esprit", nom: "Esprit", icone: "🧠", aide: "Il apprend et réfléchit mieux." },
 ];
-export const APT_DECAY_PER_DAY = 10;
-export function aptitudesAt(row, now = Date.now()) {
-  const d = row && row.maj_le ? Math.max(0, (now - row.maj_le) / DAY * APT_DECAY_PER_DAY) : 0;
+export const APT_DECAY_PER_DAY = 10, APT_DECAY_LESSON = 7;   // 29/12 : leçon Zandoboss « Bien manger » acquise = 7 points par jour
+export function aptitudesAt(row, now = Date.now(), lecon = false) {
+  const d = row && row.maj_le ? Math.max(0, (now - row.maj_le) / DAY * (lecon ? APT_DECAY_LESSON : APT_DECAY_PER_DAY)) : 0;
   return Object.fromEntries(APTITUDES.map(a => [a.id, Math.max(0, Math.round(((row && row[a.id]) || 0) - d))]));
 }
-export function aptitudesAfterMeal(row, item, now = Date.now()) {
-  const cur = aptitudesAt(row, now), g = (item && item.apt) || {};
+export function aptitudesAfterMeal(row, item, now = Date.now(), lecon = false) {
+  const cur = aptitudesAt(row, now, lecon), g = (item && item.apt) || {};
   return Object.fromEntries(APTITUDES.map(a => [a.id, Math.min(100, cur[a.id] + (g[a.id] || 0))]));
 }
 // arrivee : date d'arrivée du personnage (le premier mois est offert). Sans arrivée connue (démo), jamais bloqué.
