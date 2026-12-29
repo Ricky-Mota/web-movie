@@ -238,7 +238,19 @@ export const ZANDOBOSS_LESSONS = [
       { q: "Que se passe-t-il si le loyer n'est pas payé ?", choix: ["Rien", "Il reçoit une prime", "Il est expulsé"], bonne: 2 },
       { q: "Dans quel ordre dépenser ?", choix: ["Les envies d'abord", "Les besoins d'abord, les envies ensuite", "Tout dépenser tout de suite"], bonne: 1 },
     ] },
-  { id: "emploi", num: 4, titre: "Chercher un emploi", apprend: "Tenue, ponctualité, présentation", effet: "Embauche +5 points" },
+  { id: "emploi", num: 4, titre: "Chercher un emploi", apprend: "Tenue, ponctualité, présentation", effet: "Complicité +10 et embauche +5 points", gratuite: true,
+    pages: [
+      { titre: "La tenue compte", texte: "Le recruteur regarde d'abord la présentation. Les postes bien payés demandent une tenue au moins « correcte ». Avec le train de vie « Modeste » ou mieux, il s'habille mieux chaque jour ; en « Survie », il finit en haillons." },
+      { titre: "Ce que le recruteur regarde", texte: "Ses chances montent avec : une belle tenue, une bonne réputation, des diplômes, un téléphone (encore mieux un smartphone), des aptitudes du jour et ta Complicité. Une mauvaise réputation ferme des portes." },
+      { titre: "Le bon jour, le bon moment", texte: "Chaque entreprise ne regarde sa candidature qu'une fois par jour : recliquer ne change rien, il faut retenter demain. Avant de postuler, donne tes 3 consignes du matin et fais-le manger : c'est la ponctualité du joueur." },
+      { titre: "Garder son emploi", texte: "Une fois embauché, il doit aller travailler. Chaque journée payée entretient sa réputation et son argent. Une fois cette leçon acquise, ses candidatures gagnent 5 points de score." },
+    ],
+    quiz: [
+      { q: "Pour un poste bien payé, la tenue doit être au moins…", choix: ["En haillons", "Correcte", "Peu importe"], bonne: 1 },
+      { q: "Qu'est-ce qui n'aide PAS à être embauché ?", choix: ["Une mauvaise réputation", "Un smartphone", "Un diplôme"], bonne: 0 },
+      { q: "Une entreprise a refusé ta candidature aujourd'hui. Que faire ?", choix: ["Recliquer 10 fois", "Abandonner pour toujours", "Retenter demain, après les consignes du matin"], bonne: 2 },
+      { q: "Quel train de vie garde une tenue correcte ?", choix: ["Survie", "Modeste ou mieux", "Aucun"], bonne: 1 },
+    ] },
   { id: "parler", num: 5, titre: "Parler et convaincre", apprend: "Écouter, répondre, négocier", effet: "Ventes +5 %" },
   { id: "marche", num: 6, titre: "Vendre au marché", apprend: "Coût, prix, marge", effet: "Petit commerce débloqué" },
   { id: "entreprise", num: 7, titre: "Créer son entreprise", apprend: "Capital, clients, employés", effet: "Ouverture d'entreprise" },
@@ -491,9 +503,10 @@ export function opportunity({ tenue = 50, reputation = 0, edu = "aucun", telepho
   return { multiplicateur: Math.round(Math.max(.5, Math.min(1.8, m)) * 100) / 100, parts };
 }
 // consignes : part des consignes du jour données par le joueur (0 à 3) ; hasard : tirage du serveur (0 à 1)
-export function hybridSuccess(hasard, consignes, mult = 1, seuil = .5) {
+export const EMPLOI_LESSON_BONUS = .05;   // 29/12 : leçon Zandoboss « Chercher un emploi » acquise = +5 points de score
+export function hybridSuccess(hasard, consignes, mult = 1, seuil = .5, bonus = 0) {
   const c = Math.max(0, Math.min(1, (consignes || 0) / 3));
-  const score = (.5 * hasard + .5 * c) * mult;
+  const score = (.5 * hasard + .5 * c) * mult + bonus;
   return { ok: score >= seuil, score: Math.round(score * 100) / 100, hasard: Math.round(hasard * 100) / 100, consignes: Math.round(c * 100) / 100 };
 }
 
