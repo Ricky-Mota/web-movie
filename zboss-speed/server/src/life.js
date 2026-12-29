@@ -251,7 +251,19 @@ export const ZANDOBOSS_LESSONS = [
       { q: "Une entreprise a refusé ta candidature aujourd'hui. Que faire ?", choix: ["Recliquer 10 fois", "Abandonner pour toujours", "Retenter demain, après les consignes du matin"], bonne: 2 },
       { q: "Quel train de vie garde une tenue correcte ?", choix: ["Survie", "Modeste ou mieux", "Aucun"], bonne: 1 },
     ] },
-  { id: "parler", num: 5, titre: "Parler et convaincre", apprend: "Écouter, répondre, négocier", effet: "Ventes +5 %" },
+  { id: "parler", num: 5, titre: "Parler et convaincre", apprend: "Écouter, répondre, négocier", effet: "Petits boulots +5 %", gratuite: true,
+    pages: [
+      { titre: "D'abord écouter", texte: "Un bon vendeur écoute avant de parler. Il demande au client ce qu'il cherche, puis il répond à ce besoin précis. Quelqu'un qui se sent écouté revient et parle de toi à ses amis." },
+      { titre: "Répondre avec respect", texte: "On salue, on sourit, on appelle le client « papa », « maman » ou par son nom. On ne ment jamais sur la qualité : un client trompé ne revient pas, et tout le marché le saura." },
+      { titre: "Négocier sans se fâcher", texte: "À Kinshasa, on discute le prix. Annonce un prix un peu plus haut que ton minimum, écoute la contre-offre, puis trouvez un prix juste pour les deux. Si c'est trop bas, refuse poliment." },
+      { titre: "Dans le jeu", texte: "Les petits boulots de rue (cireur, eau en sachet, porteur, laveur) dépendent des clients. Une fois cette leçon acquise, ton personnage sait mieux parler : chaque petit boulot rapporte 5 % de plus." },
+    ],
+    quiz: [
+      { q: "Que fait un bon vendeur en premier ?", choix: ["Il parle très fort", "Il écoute ce que le client cherche", "Il donne son prix tout de suite"], bonne: 1 },
+      { q: "Un client propose un prix trop bas. Que faire ?", choix: ["Refuser poliment ou proposer un prix juste", "L'insulter", "Accepter même à perte"], bonne: 0 },
+      { q: "Pourquoi ne jamais mentir sur la qualité ?", choix: ["C'est interdit par la police", "Ça ne change rien", "Un client trompé ne revient pas et le dit à tout le marché"], bonne: 2 },
+      { q: "Dans le jeu, que donne cette leçon ?", choix: ["Un salaire double", "Petits boulots +5 %", "Une moto gratuite"], bonne: 1 },
+    ] },
   { id: "marche", num: 6, titre: "Vendre au marché", apprend: "Coût, prix, marge", effet: "Petit commerce débloqué" },
   { id: "entreprise", num: 7, titre: "Créer son entreprise", apprend: "Capital, clients, employés", effet: "Ouverture d'entreprise" },
   { id: "equipe", num: 8, titre: "Diriger une équipe", apprend: "Recruter, payer, motiver", effet: "Recettes +5 %" },
@@ -504,6 +516,7 @@ export function opportunity({ tenue = 50, reputation = 0, edu = "aucun", telepho
 }
 // consignes : part des consignes du jour données par le joueur (0 à 3) ; hasard : tirage du serveur (0 à 1)
 export const EMPLOI_LESSON_BONUS = .05;   // 29/12 : leçon Zandoboss « Chercher un emploi » acquise = +5 points de score
+export const PARLER_LESSON_BONUS = 1.05;  // 29/12 : leçon Zandoboss « Parler et convaincre » acquise = petits boulots +5 %
 export function hybridSuccess(hasard, consignes, mult = 1, seuil = .5, bonus = 0) {
   const c = Math.max(0, Math.min(1, (consignes || 0) / 3));
   const score = (.5 * hasard + .5 * c) * mult + bonus;
