@@ -1949,7 +1949,11 @@
   // ================================================================ Vie autonome
   // Horloge de Kinshasa (UTC+1). Le matin (5 h - 10 h), le joueur dirige son personnage et prépare son
   // programme ; de 10 h à 22 h, le personnage agit seul (programme, puis ses propres choix) ; la nuit il dort.
-  const LIVE_CLOCK = WALK && !!window.TWO_LIFE_API;
+  // 27/12 : l'heure réelle de Kinshasa ne sert qu'au joueur connecté (sa vraie vie). Un visiteur sans compte suit une journée
+  // accélérée qui commence au matin : sinon, le soir, il arrivait devant un personnage endormi et rien ne bougeait.
+  let HAS_TOKEN = false; try { HAS_TOKEN = !!JSON.parse(localStorage.getItem("twolife_token")); } catch (e) { }
+  if (HAS_TOKEN) document.body.classList.add("has-account");
+  const LIVE_CLOCK = WALK && !!window.TWO_LIFE_API && HAS_TOKEN;
   // réglages de l'admin : en ligne lus sur le serveur, en démo gardés dans ce navigateur
   let RG = {}; try { RG = JSON.parse(localStorage.getItem("twolife_reglages") || "{}"); } catch (e) { }
   // en ligne : avant le clic « Lancer le jeu » de l'admin, le temps est arrêté (rien ne baisse, rien ne se paie, comme sur le serveur).
@@ -2067,7 +2071,9 @@
   function clockStep(dt) {
     const h0 = G.hour;
     if (LIVE_CLOCK) { const k = kinNow(); G.hour = k.h; G.day = k.day; }
-    if (!LIVE_CLOCK) { G.hour += dt * G.speed / 60; if (G.hour >= 24) { G.hour -= 24; G.day++; } }
+    // visiteur : la nuit passe 8 fois plus vite pendant que le personnage dort, pour revenir vite à une ville animée
+    const nightSkip = WALK && G.auto && G.auto.phase === "home" && (G.hour >= 22.5 || G.hour < 5) ? 8 : 1;
+    if (!LIVE_CLOCK) { G.hour += dt * G.speed * nightSkip / 60; if (G.hour >= 24) { G.hour -= 24; G.day++; } }
     needsStep(((G.hour - h0) + 24) % 24 > 12 ? 0 : ((G.hour - h0) + 24) % 24);
     const h = G.hour, ph = h >= 22 || h < 5 ? "nuit" : h < 10 ? "matin" : "jour";
     if (ph !== G.phase) { const old = G.phase; G.phase = ph; phaseChange(old, ph); }
@@ -3651,7 +3657,7 @@
     if (PIO) return apply(PIO);
     const API = (window.TWO_LIFE_API || "").replace(/\/$/, ""); let tok = null; try { tok = JSON.parse(localStorage.getItem("twolife_token")); } catch (e) { }
     if (!API) return apply({ pionnier: true, demo: true });
-    if (!tok) return apply({ pionnier: false, noTok: true });
+    if (!tok) return apply({ pionnier: true, demo: true, visite: true });   // 27/12 : le visiteur voit la démo complète (intérieurs compris) ; son propre personnage suivra les règles des pionniers
     fetch(API + "/api/pionnier", { headers: { Authorization: "Bearer " + tok } }).then(r => r.ok ? r.json() : { pionnier: false }).then(apply).catch(() => apply({ pionnier: false }));
   }
   function setPause(v) { if (!G || G.over) return; G.paused = v; show(v ? "pause" : null); v ? Audio.suspend() : Audio.resume(); }

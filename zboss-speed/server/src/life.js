@@ -133,11 +133,20 @@ export function newIdentity(r, sex) {
   };
 }
 
-// Naissance (parcours normal) : 15 $ payés une seule fois à l'inscription.
-// 5 $ restent à l'administrateur pour faire vivre le jeu ; les 10 $ restants (50 e-makuta) sont confiés aux parents,
-// qui gèrent l'argent de l'enfant et sont libres de le lui donner ou non.
-export const BIRTH_USD = 15, ADMIN_FEE_USD = 5;
-export const BIRTH_GIFT = (BIRTH_USD - ADMIN_FEE_USD) * 100; // makuta (100 par $) : 1 000 makuta = 50 e-makuta
+// Naissance (parcours normal) : 5 $ payés une seule fois à l'inscription (grille validée par Ricky le 28/12).
+// 2 $ restent à l'administrateur pour faire vivre le jeu ; les 3 $ restants (15 e-makuta) sont confiés au personnage
+// (à ses parents s'il naît bébé).
+export const BIRTH_USD = 5, ADMIN_FEE_USD = 2;
+export const BIRTH_GIFT = (BIRTH_USD - ADMIN_FEE_USD) * 100; // makuta (100 par $) : 300 makuta = 15 e-makuta
+// pass énergie (28/12) : 2 $ pour 30 jours. L'énergie remonte deux fois plus vite et ne descend jamais sous 20 %.
+// Obligatoire (décision de Ricky, 28/12) : le premier mois est compris dans l'entrée ; ensuite, sans pass, le personnage est bloqué.
+export const ENERGY_PASS = { usd: 2, jours: 30, plancher: 20, bonusQuart: 3, offertJours: 30 };
+// les joueurs déjà inscrits avant la règle ont aussi leur premier mois offert, compté depuis le jour de la règle
+export const PASS_RULE_START = Date.UTC(2026, 11, 28);
+export const passGraceEnd = arrivee => Math.max(arrivee || 0, PASS_RULE_START) + ENERGY_PASS.offertJours * DAY;
+// ce qu'un personnage bloqué peut encore faire : payer son pass, déposer de l'argent, manger, lire ses messages
+export const PASS_FREE_PATHS = ["/api/pass-energie", "/api/guichet/deposer", "/api/acheter", "/api/manger", "/api/connexion", "/api/support", "/api/push/abonner", "/api/push/desabonner", "/api/mots/lus", "/api/resume/vu", "/api/paiement/notification"];
+export const PASS_BLOCK_TEXT = "Ton personnage est bloqué : son pass mensuel (2 $ pour 30 jours) est épuisé. Renouvelle-le dans le Portefeuille pour qu'il reprenne sa vie. En attendant, il peut seulement manger.";
 
 // ---------------------------------------------------------------- horloge du jeu (règle du 26/11)
 // Avant que l'administrateur appuie sur « Lancer le jeu », le temps est arrêté : personne ne vieillit, n'a faim,
@@ -153,10 +162,14 @@ export function prelaunchBlocked(path, method) { return CLOCK.pause && method ==
 // prix en e-makuta ; les vêtements se portent et changent l'apparence 3D, la nourriture se mange tout de suite
 export const SHOP = [
   // nourriture
-  { id: "beignets", nom: "Beignets et thé", type: "nourriture", prix: 10, effet: { faim: 20, bonheur: 2 } },
-  { id: "fufu", nom: "Fufu, poisson salé, pondu", type: "nourriture", prix: 25, effet: { faim: 45, bonheur: 4 } },
-  { id: "poulet", nom: "Poulet mayo et chikwangue", type: "nourriture", prix: 60, effet: { faim: 70, bonheur: 10 } },
-  { id: "lait", nom: "Lait et bouillie pour bébé", type: "nourriture", prix: 15, effet: { faim: 40, bonheur: 3 }, maxAge: 4 },
+  // 28/12 : chaque plat donne aussi des aptitudes (apt) : écoute (comprend tes consignes), force (tient au travail), esprit (apprend)
+  { id: "eau", nom: "Sachet d'eau fraîche", type: "nourriture", prix: 2, effet: { faim: 3, bonheur: 1 }, apt: { ecoute: 3 } },
+  { id: "beignets", nom: "Beignets et thé", type: "nourriture", prix: 10, effet: { faim: 20, bonheur: 2 }, apt: { esprit: 6 } },
+  { id: "fruits", nom: "Mangues et bananes", type: "nourriture", prix: 8, effet: { faim: 12, bonheur: 3 }, apt: { esprit: 5, ecoute: 5 } },
+  { id: "riz-haricots", nom: "Riz, haricots et sombe", type: "nourriture", prix: 20, effet: { faim: 40, bonheur: 3 }, apt: { force: 8, ecoute: 6 } },
+  { id: "fufu", nom: "Fufu, poisson salé, pondu", type: "nourriture", prix: 25, effet: { faim: 45, bonheur: 4 }, apt: { force: 12, ecoute: 6 } },
+  { id: "poulet", nom: "Poulet mayo et chikwangue", type: "nourriture", prix: 60, effet: { faim: 70, bonheur: 10 }, apt: { force: 10, esprit: 10, ecoute: 10 } },
+  { id: "lait", nom: "Lait et bouillie pour bébé", type: "nourriture", prix: 15, effet: { faim: 40, bonheur: 3 }, maxAge: 4, apt: { esprit: 8 } },
   // vêtements (slot = partie du corps ; couleur = teinte du vêtement en 3D)
   { id: "tshirt-blanc", nom: "T-shirt blanc", type: "vetement", slot: "haut", prix: 60, couleur: "#f2efe9" },
   { id: "tshirt-leopards", nom: "Maillot des Léopards", type: "vetement", slot: "haut", prix: 120, couleur: "#1f8a4c" },
@@ -263,14 +276,41 @@ export const USD_TO_MAKUTA = 5;            // affiché aux joueurs
 export const UNITS_PER_MAKUTA = 20;        // makuta par e-makuta
 export const USD_UNITS = USD_TO_MAKUTA * UNITS_PER_MAKUTA;   // makuta par dollar (100)
 export const fmtMakuta = n => (n / UNITS_PER_MAKUTA).toLocaleString("fr-FR", { minimumFractionDigits: n % UNITS_PER_MAKUTA ? 2 : 0, maximumFractionDigits: 2 }) + " e-makuta";
+// 27/12 : affichage en francs congolais (Ricky : 5 $ = 13 000 FC, soit 2 600 FC le dollar, 520 FC l'e-makuta)
+// taux réglables dans l'administration (SETTINGS « taux_* ») ; 1 e-makuta = 520 FC par défaut (entrée 5 $ = 13 000 FC)
+export const fmtFC = n => "≈ " + (Math.round(n / UNITS_PER_MAKUTA * (SET.taux_fc || 520) / 50) * 50).toLocaleString("fr-FR") + " FC";
+// les mêmes montants dans les monnaies des joueurs africains et de la diaspora
+export function moneyIn(n) {
+  const usd = n / USD_UNITS, r = (x, step) => Math.round(x / step) * step;
+  return [
+    { code: "FC", txt: r(n / UNITS_PER_MAKUTA * (SET.taux_fc || 520), 50).toLocaleString("fr-FR") + " FC" },
+    { code: "FCFA", txt: r(usd * (SET.taux_fcfa || 600), 25).toLocaleString("fr-FR") + " FCFA" },
+    { code: "EUR", txt: (usd * (SET.taux_eur || .92)).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €" },
+    { code: "ZMW", txt: r(usd * (SET.taux_zmw || 27), 1).toLocaleString("fr-FR") + " kwacha" },
+    { code: "USD", txt: usd.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $" },
+  ];
+}
+export const fmtMoneyIn = n => moneyIn(n).map(m => m.txt).join(" · ");
+// relevé envoyé sur le téléphone : les mouvements d'argent depuis le dernier relevé, regroupés en un message
+export function moneySummary(pid, rows, solde) {
+  if (!rows.length) return null;
+  let entre = 0, sort = 0;
+  const lignes = rows.map(r => {
+    const plus = r.vers_id === pid; (plus ? (entre += r.montant) : (sort += r.montant));
+    return `${plus ? "＋" : "−"} ${fmtMakuta(r.montant)} : ${r.motif}`;
+  });
+  const titre = rows.length === 1 ? (rows[0].vers_id === pid ? "💰 Argent reçu" : "🛒 Paiement effectué") : `💰 ${rows.length} mouvements d'argent`;
+  const max = 4, corps = lignes.slice(0, max).join("\n") + (lignes.length > max ? `\n… et ${lignes.length - max} autres` : "");
+  return { titre, texte: `${corps}\nSolde : ${fmtMakuta(solde)} (${fmtFC(solde)})`, entre, sort };
+}
 export const WITHDRAW_FEE = 0.10;          // 10 % de frais au retrait (finance la ville et le service)
 export const OFFERS = [
-  { id: "bebe", nom: "Naissance (le jeu décide)", type: "entree", usd: BIRTH_USD, fraisAdmin: ADMIN_FEE_USD, desc: "Le jeu décide de ton arrivée : bébé dans une famille, ou jeune adulte qui doit d'abord grandir. Ta classe sociale et tes études de départ sont tirées au sort. Sur les 15 $, 5 $ font vivre le jeu et 10 $ (50 e-makuta) te sont confiés (à tes parents si tu nais bébé)." },
-  { id: "parent", nom: "Naître parent", type: "entree", usd: 5000, desc: "Tu nais adulte (25 ans), tes talents sont déjà connus et tu reçois 250 e-makuta d'épargne.", age: 25, epargne: 5000 },
+  { id: "bebe", nom: "Naissance (le jeu décide)", type: "entree", usd: BIRTH_USD, fraisAdmin: ADMIN_FEE_USD, desc: "Le jeu décide de ton arrivée : bébé dans une famille, ou jeune adulte qui doit d'abord grandir. Ta classe sociale et tes études de départ sont tirées au sort. Sur les 5 $, 2 $ font vivre le jeu et 3 $ (15 e-makuta) te sont confiés (à tes parents si tu nais bébé)." },
+  { id: "parent", nom: "Naître parent", type: "entree", usd: 25, fraisAdmin: ADMIN_FEE_USD, desc: "Tu nais adulte (25 ans), tes talents sont déjà connus. Sur les 25 $, 2 $ font vivre le jeu et tu reçois 115 e-makuta d'épargne.", age: 25, epargne: 2300 },
   // 30/11 : trois parcours d'inscription. Individuel (bebe, parent), PME (petit) et Grande entreprise (grand).
   // Une entreprise naît avec ses employés : de vrais personnages du jeu, chacun avec son logement, ses besoins et son salaire.
-  { id: "petit", nom: "PME (petite et moyenne entreprise)", type: "investissement", usd: 1500, age: 30, employes: 3, secteur: "boutique", desc: "1 500 $ convertis en e-makuta. Ton entreprise ouvre avec 3 employés créés par le jeu : chacun a son logement, ses besoins et vit de son salaire." },
-  { id: "grand", nom: "Grande entreprise", type: "investissement", usd: 30000, age: 35, employes: 10, secteur: "maquis", desc: "30 000 $ convertis en e-makuta. Ton entreprise ouvre avec 10 employés créés par le jeu : chacun a son logement, ses besoins et vit de son salaire." },
+  { id: "petit", nom: "PME (petite et moyenne entreprise)", type: "investissement", usd: 300, age: 30, employes: 3, secteur: "boutique", desc: "300 $ convertis en e-makuta. Ton entreprise ouvre avec 3 employés créés par le jeu : chacun a son logement, ses besoins et vit de son salaire." },
+  { id: "grand", nom: "Grande entreprise", type: "investissement", usd: 2000, age: 35, employes: 10, secteur: "maquis", desc: "2 000 $ convertis en e-makuta. Ton entreprise ouvre avec 10 employés créés par le jeu : chacun a son logement, ses besoins et vit de son salaire." },
 ];
 export const ACCOUNT_KINDS = [
   { id: "individuel", nom: "Joueur individuel", offres: ["bebe", "parent"], employes: 0 },
@@ -292,8 +332,10 @@ export function publicHousing(classe, r = Math.random) {
 
 // ---- réussite : 50 % hasard du serveur, 50 % consignes du joueur, pondérées par les atouts du personnage
 // atouts : tenue (présence physique), comportement (réputation), études, téléphone (accès aux offres et aux réseaux)
-export function opportunity({ tenue = 50, reputation = 0, edu = "aucun", telephone = false, smartphone = false } = {}) {
+export function opportunity({ tenue = 50, reputation = 0, edu = "aucun", telephone = false, smartphone = false, aptitudes = null } = {}) {
+  const a = aptitudes || {};
   const parts = {
+    alimentation: ((a.ecoute || 0) * .10 + (a.force || 0) * .05 + (a.esprit || 0) * .05) / 100,   // 28/12 : bien nourri, il comprend et suit mieux tes consignes
     tenue: tenue >= 70 ? .15 : tenue >= 50 ? .05 : tenue < 30 ? -.15 : 0,
     comportement: reputation >= REP_GOOD ? .15 : reputation >= 10 ? .05 : reputation <= REP_BAD ? -.25 : 0,
     etudes: [0, .03, .1, .2, .25][Math.max(0, eduRank(edu))] || 0,
@@ -461,6 +503,48 @@ export const FORMATIONS = [
   { id: "permis", nom: "Auto-école (code de la route et conduite)", diplome: "Permis de conduire", annees: 1, coursParAn: 4, minAge: 18, requis: null, fraisAn: 1000 },
 ];
 export const courseFee = f => Math.ceil(f.fraisAn / f.coursParAn);
+// 28/12 : formations courtes (métiers manuels) : un an, 4 cours, et le métier qualifié qui va avec
+FORMATIONS.push(
+  { id: "f-securite", nom: "Formation d'agent de sécurité", diplome: "Certificat d'agent de sécurité", annees: 1, coursParAn: 4, minAge: 18, requis: null, fraisAn: 200, talent: "sport" },
+  { id: "f-couture", nom: "Atelier de couture", diplome: "Certificat de couture", annees: 1, coursParAn: 4, minAge: 16, requis: null, fraisAn: 400, talent: "art" },
+  { id: "f-coiffure", nom: "École de coiffure", diplome: "Certificat de coiffure", annees: 1, coursParAn: 4, minAge: 16, requis: null, fraisAn: 400, talent: "art" },
+  { id: "f-cuisine", nom: "École hôtelière (cuisine)", diplome: "Certificat de cuisine", annees: 1, coursParAn: 4, minAge: 16, requis: null, fraisAn: 500, talent: "cuisine" },
+  { id: "f-mecanique", nom: "Centre de formation en mécanique", diplome: "Certificat de mécanique auto", annees: 1, coursParAn: 4, minAge: 17, requis: "primaire", fraisAn: 600, talent: "technique" },
+  { id: "f-electricite", nom: "Centre de formation en électricité", diplome: "Certificat d'électricien", annees: 1, coursParAn: 4, minAge: 17, requis: "primaire", fraisAn: 600, talent: "technique" },
+  { id: "f-telephones", nom: "Atelier de réparation de téléphones", diplome: "Certificat de réparateur", annees: 1, coursParAn: 4, minAge: 16, requis: "primaire", fraisAn: 700, talent: "technique" },
+);
+JOBS.push(
+  { id: "agent-securite", nom: "Agent de sécurité", talent: "sport", salaire: 130, minAge: 18, formation: "f-securite", diplome: "Certificat d'agent de sécurité" },
+  { id: "couturier", nom: "Couturier dans un atelier", talent: "art", salaire: 160, minAge: 16, formation: "f-couture", diplome: "Certificat de couture" },
+  { id: "coiffeur", nom: "Coiffeur dans un salon", talent: "art", salaire: 160, minAge: 16, formation: "f-coiffure", diplome: "Certificat de coiffure" },
+  { id: "cuisinier-qualifie", nom: "Cuisinier qualifié au restaurant", talent: "cuisine", salaire: 200, minAge: 17, formation: "f-cuisine", diplome: "Certificat de cuisine" },
+  { id: "mecanicien-qualifie", nom: "Mécanicien qualifié", talent: "technique", salaire: 220, minAge: 18, formation: "f-mecanique", diplome: "Certificat de mécanique auto" },
+  { id: "electricien", nom: "Électricien", talent: "technique", salaire: 220, minAge: 18, formation: "f-electricite", diplome: "Certificat d'électricien" },
+  { id: "reparateur-tel", nom: "Réparateur de téléphones", talent: "technique", salaire: 240, minAge: 17, formation: "f-telephones", diplome: "Certificat de réparateur", besoin: "telephone" },
+);
+// 28/12 : aptitudes données par la nourriture (0 à 100). Elles s'usent : 10 points par jour réel sans manger ce qu'il faut.
+export const APTITUDES = [
+  { id: "ecoute", nom: "Écoute", icone: "👂", aide: "Il comprend et suit mieux tes consignes." },
+  { id: "force", nom: "Force", icone: "💪", aide: "Il tient mieux au travail." },
+  { id: "esprit", nom: "Esprit", icone: "🧠", aide: "Il apprend et réfléchit mieux." },
+];
+export const APT_DECAY_PER_DAY = 10;
+export function aptitudesAt(row, now = Date.now()) {
+  const d = row && row.maj_le ? Math.max(0, (now - row.maj_le) / DAY * APT_DECAY_PER_DAY) : 0;
+  return Object.fromEntries(APTITUDES.map(a => [a.id, Math.max(0, Math.round(((row && row[a.id]) || 0) - d))]));
+}
+export function aptitudesAfterMeal(row, item, now = Date.now()) {
+  const cur = aptitudesAt(row, now), g = (item && item.apt) || {};
+  return Object.fromEntries(APTITUDES.map(a => [a.id, Math.min(100, cur[a.id] + (g[a.id] || 0))]));
+}
+// arrivee : date d'arrivée du personnage (le premier mois est offert). Sans arrivée connue (démo), jamais bloqué.
+export function energyPassView(fin, now = Date.now(), arrivee = null) {
+  const offertFin = arrivee ? passGraceEnd(arrivee) : null;
+  const finEff = Math.max(fin || 0, offertFin || 0), actif = !!fin && fin > now, couvert = finEff > now;
+  return { ...ENERGY_PASS, makuta: ENERGY_PASS.usd * USD_UNITS, actif, fin: actif ? fin : null, joursRestants: couvert ? Math.ceil((finEff - now) / DAY) : 0,
+    offert: !actif && couvert, bloque: !!arrivee && !couvert, finCouverture: finEff || null, prixLocal: moneyIn(ENERGY_PASS.usd * USD_UNITS) };
+}
+export function passBlocked(path, method, pass) { return pass && pass.bloque && method === "POST" && !path.startsWith("/api/admin/") && !PASS_FREE_PATHS.includes(path) ? PASS_BLOCK_TEXT : null; }
 
 export function cannotEnroll(f, age, diplomas, current) {
   if (!f) return "Formation inconnue.";
@@ -1157,6 +1241,11 @@ export const SETTINGS = [
   { id: "ia", label: "Pensées écrites par l'IA", aide: "0 = textes écrits à la main seulement. 1 = une petite IA écrit la pensée du jour (elle ne décide rien).", min: 0, max: 1 },
   { id: "regles_entreprises", label: "Nouvelles règles des entreprises (30/11)", aide: "0 = désactivées. 1 = actives : PME avec 3 employés et grandes entreprises avec 10, logement public à l'arrivée, réussite 50 % hasard / 50 % consignes, nouvelles activités et choix du secteur. Réservé à l'administrateur.", min: 0, max: 1, def: 0 },
   { id: "depots", label: "Dépôts simulés après le lancement", aide: "0 = après le lancement, on ne peut plus créer d'e-makuta gratuitement au guichet (tant que l'argent réel n'est pas branché). 1 = autorisés (tests).", min: 0, max: 1, def: 0 },
+  // 28/12 : taux de change affichés (nombres, pas des multiplicateurs)
+  { id: "taux_fc", label: "Taux : francs congolais pour 1 e-makuta", aide: "Sert à afficher les prix et les soldes en FC. 520 = entrée de 5 $ à 13 000 FC.", min: 100, max: 5000, def: 520, unite: "FC", pas: 10 },
+  { id: "taux_fcfa", label: "Taux : FCFA pour 1 $", aide: "Affichage pour les joueurs d'Afrique centrale et de l'Ouest.", min: 300, max: 1200, def: 600, unite: "FCFA", pas: 5 },
+  { id: "taux_eur", label: "Taux : euros pour 1 $", aide: "Affichage pour la diaspora.", min: 0.5, max: 1.5, def: 0.92, unite: "€", pas: 0.01 },
+  { id: "taux_zmw", label: "Taux : kwacha pour 1 $", aide: "Affichage pour les joueurs de Zambie.", min: 5, max: 100, def: 27, unite: "kwacha", pas: 0.5 },
 ];
 export const SET = Object.fromEntries(SETTINGS.map(s => [s.id, s.def ?? 1]));
 // argent créé sans paiement réel : possible avant le lancement (préinscription), bloqué après sauf si l'admin l'autorise

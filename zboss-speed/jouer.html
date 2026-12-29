@@ -111,6 +111,12 @@
     }
     /* visite de la ville : pas de course, pas de police */
     body.walk .p-heat, body.walk .p-score, body.walk .evade, body.walk .p-car, body.walk .p-speed { display: none !important; }
+    /* 27/12 : bouton bien visible pour rejoindre le jeu (masqué quand le joueur est déjà connecté) */
+    .top-btns a.join-btn { background: linear-gradient(135deg, #ff7a1a, #e8501a); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 10px; padding: 7px 12px; font: 800 13px var(--font-body); text-decoration: none; white-space: nowrap; flex-shrink: 0; box-shadow: 0 0 0 0 rgba(255,122,26,.7); animation: joinPulse 2.2s ease-out infinite; }
+    @keyframes joinPulse { 0% { box-shadow: 0 0 0 0 rgba(255,122,26,.65); } 70% { box-shadow: 0 0 0 10px rgba(255,122,26,0); } 100% { box-shadow: 0 0 0 0 rgba(255,122,26,0); } }
+    @media (prefers-reduced-motion: reduce) { .top-btns a.join-btn { animation: none; } }
+    body.walk .row .join-menu { display: inline-flex; margin-left: 10px; }
+    body.has-account .join-btn, body.has-account .join-menu { display: none !important; }
     .walk-only { display: none; } body.walk .walk-only { display: block; } body.walk .top-btns .walk-only { display: inline-block; }
     .top-btns { flex-wrap: wrap; max-width: calc(100vw - 190px); }
     @media (max-width: 600px) { .top-btns { flex-wrap: nowrap; max-width: calc(100vw - 150px); } }
@@ -164,7 +170,7 @@
 
   <div class="hud" aria-hidden="true">
     <div class="panel p-heat"><div class="lbl">Recherché</div><div class="chev" id="h-heat"></div><span id="h-status">Calme</span></div>
-    <div class="top-btns"><button type="button" onclick="history.length > 1 ? history.back() : location.href = 'index.html'" aria-label="Retour à la page précédente">← Retour</button><button type="button" id="pausebtn">Pause</button><button type="button" id="mute" aria-pressed="false">Son</button><button type="button" id="radiobtn" aria-pressed="true">🎵 Musique</button><button type="button" id="cambtn">Caméra</button><button type="button" id="relbtn" class="walk-only">👥 Relations</button></div>
+    <div class="top-btns"><button type="button" onclick="history.length > 1 ? history.back() : location.href = 'index.html'" aria-label="Retour à la page précédente">← Retour</button><a class="join-btn walk-only" id="joinbtn" href="vie.html">🎮 Rejoindre le jeu</a><button type="button" id="pausebtn">Pause</button><button type="button" id="mute" aria-pressed="false">Son</button><button type="button" id="radiobtn" aria-pressed="true">🎵 Musique</button><button type="button" id="cambtn">Caméra</button><button type="button" id="relbtn" class="walk-only">👥 Relations</button></div>
     <div class="panel p-life walk-only"><div id="h-clock" class="clock">06:15</div><div class="lbl">Énergie <span id="h-energy-n">100 %</span></div><div class="bar"><i id="h-energy"></i></div><div class="lbl">Faim <span id="h-faim-n" class="n">20 %</span></div><div class="bar"><i id="h-faim"></i></div><div id="h-money" class="money">💰 0 e-makuta</div><div class="life-btns"><button type="button" id="mebtn">🧍 Moi</button><button type="button" id="planbtn">📋 Consignes</button><button type="button" id="speedbtn" title="Aperçu : accélère l'horloge du jeu">⏩ ×1</button></div></div>
     <div class="panel evade" id="h-evade" hidden><span></span><div class="bar"><i></i></div></div>
     <div class="panel p-score"><div class="lbl">Score</div><b id="h-score">0</b><div class="lbl">Prime en jeu</div><b class="bounty" id="h-bounty">0</b></div>
@@ -198,7 +204,7 @@
         <span><kbd>↑</kbd><kbd>W</kbd> avancer</span><span><kbd>↓</kbd><kbd>S</kbd> reculer</span><span><kbd>←</kbd><kbd>→</kbd> tourner</span>
         <span><kbd>Maj</kbd> courir</span><span><kbd>E</kbd> prendre le taxi ou descendre</span><span><kbd>P</kbd> pause</span><span><kbd>M</kbd> son</span><span><kbd>C</kbd> caméra</span>
       </div>
-      <div class="row"><button class="btn btn-primary" id="go" type="button">Commencer la visite</button></div>
+      <div class="row"><button class="btn btn-primary" id="go" type="button">Commencer la visite</button><a class="btn btn-ghost join-menu walk-only" href="vie.html">🎮 Créer mon personnage</a></div>
       <p style="margin-top:16px;font-size:13px" hidden>Record : <b id="best">0</b></p>
       <p style="margin-top:6px;font-size:11px;opacity:.7">Quartier : la Gombe, Kinshasa. Carte © les contributeurs d'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap</a> (ODbL), via Overture Maps. Emplacement et type des commerces : <a href="https://overturemaps.org" target="_blank" rel="noopener" style="color:inherit">Overture Maps</a> (CDLA Permissive 2.0) ; leurs noms sont inventés.</p>
     </div>
@@ -243,7 +249,7 @@
     .bureau-msg{min-height:1.4em;color:#7dff8a;font-size:14px}
   </style>
   <script>window.TWOLIFE_WALK = true; document.body.classList.add("walk");</script>
-  <script src="assets/cars.js?v=99"></script>
+  <script src="assets/cars.js?v=100"></script>
   <script>if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("is-touch");</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -257,13 +263,13 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
-  <script src="assets/kinshasa.js?v=99"></script>
-  <script src="assets/lieux-kinshasa.js?v=99"></script>
-  <script src="assets/musique/playlist.js?v=99"></script>
+  <script src="assets/kinshasa.js?v=100"></script>
+  <script src="assets/lieux-kinshasa.js?v=100"></script>
+  <script src="assets/musique/playlist.js?v=100"></script>
   <script type="module">import { PNJ_FORGE } from "./server/src/pnj-forge.js"; window.PNJ_FORGE = PNJ_FORGE;</script>
-  <script src="assets/game.js?v=99"></script>
-  <script src="assets/cars3d.js?v=99"></script>
-  <script src="assets/game3d.js?v=99"></script>
+  <script src="assets/game.js?v=100"></script>
+  <script src="assets/cars3d.js?v=100"></script>
+  <script src="assets/game3d.js?v=100"></script>
   <script type="module" src="assets/bandeau.js"></script>
 <script src="assets/consent.js" defer></script>
 </body>
