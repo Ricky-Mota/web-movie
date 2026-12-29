@@ -1118,6 +1118,53 @@ async function launchCounts(db) {
   const e = await db.prepare(`SELECT COUNT(*) AS n FROM entreprises`).first();
   return { joueurs: a.n, entreprises: e.n };
 }
+// 29/12 : tableau de bord analytics de l'admin. Jours au fuseau de Kinshasa (dayKey).
+const VIEW_PAGES = ["accueil", "jouer", "vie", "beta"];
+const KIN_DAY = col => `date((${col} + 3600000) / 1000, 'unixepoch')`;
+async function adminStats(db, now, jours) {
+  const n = Math.max(7, Math.min(90, Math.round(jours))), depuis = dayKey(now - (n - 1) * 864e5), debutMs = Date.parse(depuis + "T00:00:00Z") - 36e5;
+  const days = Array.from({ length: n }, (_, i) => dayKey(now - (n - 1 - i) * 864e5));
+  const byDay = rows => Object.fromEntries(rows.map(r => [r.jour, r]));
+  const [vues, comptes, actifs, pass, argent, tot, cohorte, achat, passActifs, pages] = await Promise.all([
+    db.prepare(`SELECT jour, SUM(n) AS n FROM vues_jour WHERE jour >= ? GROUP BY jour`).bind(depuis).all(),
+    db.prepare(`SELECT ${KIN_DAY("cree_le")} AS jour, COUNT(*) AS n FROM comptes WHERE cree_le >= ? GROUP BY jour`).bind(debutMs).all(),
+    db.prepare(`SELECT jour, COUNT(*) AS n FROM presences WHERE jour >= ? GROUP BY jour`).bind(depuis).all(),
+    db.prepare(`SELECT ${KIN_DAY("le")} AS jour, COUNT(*) AS n FROM transactions WHERE de_id IS NOT NULL AND vers_id IS NULL AND motif LIKE 'pass énergie%' AND le >= ? GROUP BY jour`).bind(debutMs).all(),
+    db.prepare(`SELECT ${KIN_DAY("le")} AS jour, SUM(usd) AS usd, SUM(simule = 0) AS reels FROM depots WHERE le >= ? GROUP BY jour`).bind(debutMs).all(),
+    db.prepare(`SELECT (SELECT COUNT(*) FROM comptes) AS comptes, (SELECT COUNT(*) FROM personnages WHERE compte_id IS NOT NULL AND mort_le IS NULL) AS vivants,
+      (SELECT COALESCE(SUM(usd), 0) FROM depots) AS usd, (SELECT COALESCE(SUM(usd), 0) FROM depots WHERE simule = 0) AS usdReel`).first(),
+    // fidélité : comptes créés il y a au moins 1 (ou 7) jours, revenus le lendemain (ou 7 jours après)
+    db.prepare(`SELECT COUNT(*) AS n,
+        SUM(${KIN_DAY("c.cree_le")} <= date(?, '-1 day')) AS base1, SUM(EXISTS (SELECT 1 FROM presences p WHERE p.compte_id = c.id AND p.jour = date(${KIN_DAY("c.cree_le")}, '+1 day'))) AS j1,
+        SUM(${KIN_DAY("c.cree_le")} <= date(?, '-7 day')) AS base7, SUM(EXISTS (SELECT 1 FROM presences p WHERE p.compte_id = c.id AND p.jour = date(${KIN_DAY("c.cree_le")}, '+7 day'))) AS j7
+      FROM comptes c WHERE c.cree_le >= ?`).bind(dayKey(now), dayKey(now), debutMs).first(),
+    // entonnoir : comptes de la période qui ont dépensé au moins une fois (achat, nourriture, formation...) puis acheté le pass
+    db.prepare(`SELECT SUM(EXISTS (SELECT 1 FROM transactions t WHERE t.de_id = c.vie_id)) AS depense,
+        SUM(EXISTS (SELECT 1 FROM transactions t WHERE t.de_id = c.vie_id AND t.vers_id IS NULL AND t.motif LIKE 'pass énergie%')) AS pass
+      FROM comptes c WHERE c.cree_le >= ?`).bind(debutMs).first(),
+    db.prepare(`SELECT COUNT(*) AS n FROM pass_energie WHERE fin > ?`).bind(now).first(),
+    db.prepare(`SELECT page, SUM(n) AS n FROM vues_jour WHERE jour >= ? GROUP BY page ORDER BY n DESC`).bind(depuis).all(),
+  ]);
+  const V = byDay(vues.results), C = byDay(comptes.results), A = byDay(actifs.results), P = byDay(pass.results), M = byDay(argent.results);
+  const serie = days.map(j => ({ jour: j, vues: V[j]?.n || 0, comptes: C[j]?.n || 0, actifs: A[j]?.n || 0, pass: P[j]?.n || 0, usd: Math.round((M[j]?.usd || 0) * 100) / 100 }));
+  const sum = k => serie.reduce((a, r) => a + r[k], 0);
+  const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : null;
+  const nc = cohorte?.n || 0;
+  return {
+    jours: n, depuis, serie, pages: pages.results,
+    totaux: { comptes: tot.comptes, vivants: tot.vivants, passActifs: passActifs.n, usd: tot.usd, usdReel: tot.usdReel },
+    periode: { vues: sum("vues"), comptes: sum("comptes"), pass: sum("pass"), usd: Math.round(sum("usd") * 100) / 100, actifsMoyen: Math.round(sum("actifs") / n * 10) / 10 },
+    fidelite: { j1: pct(cohorte?.j1 || 0, cohorte?.base1 || 0), base1: cohorte?.base1 || 0, j7: pct(cohorte?.j7 || 0, cohorte?.base7 || 0), base7: cohorte?.base7 || 0 },
+    entonnoir: [
+      { etape: "Pages vues", n: sum("vues") },
+      { etape: "Comptes créés", n: nc },
+      { etape: "Ont dépensé dans le jeu", n: achat?.depense || 0 },
+      { etape: "Ont payé le pass", n: achat?.pass || 0 },
+    ],
+    revenuParJoueur: nc ? Math.round(sum("usd") / nc * 100) / 100 : 0,
+  };
+}
+
 async function launch(db, now = Date.now()) {
   const { results } = await db.prepare(`SELECT cle, valeur FROM jeu WHERE cle IN ('demarre_le', 'date_ouverture')`).all();
   const kv = Object.fromEntries(results.map(r => [r.cle, Number(r.valeur)]));
@@ -1283,7 +1330,7 @@ const worker = {
       }
       if (url.pathname === "/robots.txt") return new Response(`User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /crm.html\nDisallow: /api/\n\nSitemap: ${url.origin}/sitemap.xml\n`,
         { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
-      if (url.pathname === "/config.js") return new Response(`// Naître à Kinshasa : configuration générée par le serveur\nwindow.ZBOSS_CONFIG = { SUPABASE_URL: "", SUPABASE_ANON_KEY: "" };\nwindow.TWO_LIFE_API = ${JSON.stringify(url.origin)};\n`,
+      if (url.pathname === "/config.js") return new Response(`// Naître à Kinshasa : configuration générée par le serveur\nwindow.ZBOSS_CONFIG = { SUPABASE_URL: "", SUPABASE_ANON_KEY: "" };\nwindow.TWO_LIFE_API = ${JSON.stringify(url.origin)};\nwindow.ZBOSS_ANALYTICS_TOKEN = ${JSON.stringify(String(env.ZBOSS_ANALYTICS_TOKEN || "").replace(/[^A-Za-z0-9]/g, ""))};\n`,
         { headers: { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-cache" } });
       if (url.pathname === "/api/lancement" && req.method === "GET") return json(h, 200, await launch(db));
       if (url.pathname === "/api/secteurs" && req.method === "GET") return json(h, 200, { actif: !!SET.regles_entreprises, secteurs: sectorsFor(OFFERS.find(o => o.id === url.searchParams.get("formule")), !!SET.regles_entreprises) });
@@ -1319,6 +1366,12 @@ const worker = {
       if (url.pathname === "/api/pubs" && req.method === "GET") return json(h, 200, { pubs: (await activeAds(db, now)).filter(a => adShownIn(a, "panneau")) });
 
       // liste d'attente bêta : formulaire public de l'accueil (pas de compte nécessaire)
+      // 29/12 : compteur de pages vues (anonyme : ni cookie, ni adresse IP, ni identifiant)
+      if (url.pathname === "/api/vue" && req.method === "POST") {
+        const page = VIEW_PAGES.includes(body.page) ? body.page : null;
+        if (page) await db.prepare(`INSERT INTO vues_jour (jour, page, n) VALUES (?, ?, 1) ON CONFLICT (jour, page) DO UPDATE SET n = n + 1`).bind(dayKey(now), page).run();
+        return json(h, 200, { ok: true });
+      }
       if (url.pathname === "/api/beta" && req.method === "POST") {
         const t = v => String(v ?? "").trim();
         // champ piège invisible : un humain le laisse vide, un robot le remplit (on fait semblant d'accepter)
@@ -1392,6 +1445,7 @@ const worker = {
       // ---- routes réservées aux joueurs connectés
       const compte = await auth(db, req, now);
       if (!compte) return fail(h, 401, "Connecte-toi pour continuer.");
+      await db.prepare(`INSERT OR IGNORE INTO presences (compte_id, jour) VALUES (?, ?)`).bind(compte.id, dayKey(now)).run().catch(() => {});
       // ---- pionniers : les 100 premiers inscrits entrent vraiment dans les lieux en 3D (intérieurs meublés)
       if (url.pathname === "/api/pionnier" && req.method === "GET") {
         const r = await db.prepare(`SELECT COUNT(*) AS n FROM comptes WHERE cree_le < ? OR (cree_le = ? AND id <= ?)`).bind(compte.cree_le, compte.cree_le, compte.id).first();
@@ -1421,6 +1475,7 @@ const worker = {
             tresor: pub.tresor, masse: pub.masse, deces: deces.map(d => ({ ...d, age: Math.floor(ageYears(d.ne_le, d.mort_le)) })), evenements: evts };
           return json(h, 200, { reglages: { defs: SETTINGS, valeurs: { ...SET } }, lancement: await launch(db), observer, naissances: { n: nb.n, usd: nb.usd, fraisAdmin: nb.n * ADMIN_FEE_USD, parents: nb.usd - nb.n * ADMIN_FEE_USD }, parents, investisseurs: inv, entreprises: ent, elections: await elections(db, now), beta, support });
         }
+        if (url.pathname === "/api/admin/stats" && req.method === "GET") return json(h, 200, await adminStats(db, now, Number(url.searchParams.get("jours")) || 30));
         if (url.pathname === "/api/admin/reglages" && req.method === "POST") {
           const v = body.valeurs || {}, st = [];
           for (const s of SETTINGS) if (v[s.id] != null) {

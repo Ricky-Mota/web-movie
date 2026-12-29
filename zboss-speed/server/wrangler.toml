@@ -24,6 +24,8 @@ not_found_handling = "404-page"
 [vars]
 # adresses autorisées à appeler l'API, séparées par des virgules ("*" = toutes)
 ALLOWED_ORIGINS = "*"
+# jeton public de Cloudflare Web Analytics (visible dans les pages) : chargé seulement après « Accepter » (assets/consent.js)
+ZBOSS_ANALYTICS_TOKEN = "1d0cb3d967bc4d3588e44556d63898ac"
 # e-mails des administrateurs (séparés par des virgules) : ils accèdent à admin.html.
 # Le dépôt est public : ne pas écrire l'adresse ici. La mettre dans le tableau de bord Cloudflare
 # (Worker > Settings > Variables and Secrets, nom ADMIN_EMAILS) ou, en local, dans server/.dev.vars (ignoré par git).

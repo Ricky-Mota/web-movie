@@ -26,6 +26,18 @@
     .brand img { width: 34px; height: 34px; }
     .brand .wm { white-space: nowrap; font-size: clamp(16px, 5vw, 26px); } .brand .wm b { margin-left: .25em; }
     .pill { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 4px 10px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+    .kpi b { display: block; font-family: var(--font-d); font-size: 24px; color: var(--text); font-variant-numeric: tabular-nums; }
+    .kpi span { font-size: 12px; color: var(--muted); } .kpi small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .seg { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+    .seg button { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 99px; padding: 7px 12px; font: inherit; font-size: 13px; min-height: 36px; cursor: pointer; }
+    .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: rgba(242,163,58,.08); }
+    .chart { width: 100%; height: auto; display: block; } .chart rect.b { fill: var(--accent); } .chart rect.b:hover { fill: var(--accent-2); }
+    .chart text { fill: var(--muted); font-size: 10px; font-family: var(--font-b); } .chart line { stroke: var(--line); }
+    .funnel .f { display: grid; grid-template-columns: minmax(120px, 190px) 1fr auto; gap: 10px; align-items: center; font-size: 13px; padding: 5px 0; }
+    .funnel .f span { color: var(--muted); } .funnel .f b { font-variant-numeric: tabular-nums; }
+    .funnel .f i { display: block; height: 14px; border-radius: 4px; background: var(--accent); min-width: 2px; }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; margin-bottom: 14px; }
     h1 { font-family: var(--font-d); font-size: 30px; line-height: 1.15; margin: 4px 0 8px; }
     h2 { font-family: var(--font-d); font-size: 20px; margin: 0 0 12px; }
@@ -123,6 +135,22 @@
     </section>
 
     <section id="v-admin" hidden>
+      <div class="card" id="dash">
+        <h2>Tableau de bord</h2>
+        <p style="font-size:14px">Les chiffres clés pour savoir si le jeu grandit : visiteurs, nouveaux joueurs, joueurs qui reviennent, pass payés et argent encaissé. Les jours suivent l'heure de Kinshasa.</p>
+        <div class="seg" role="group" aria-label="Période" id="d-period">
+          <button type="button" data-j="7" aria-pressed="false">7 jours</button><button type="button" data-j="30" aria-pressed="true">30 jours</button><button type="button" data-j="90" aria-pressed="false">90 jours</button>
+        </div>
+        <div class="kpis" id="d-kpis"></div>
+        <h3 style="font-size:15px;margin:6px 0 4px">Jour par jour</h3>
+        <div class="seg" role="group" aria-label="Chiffre affiché" id="d-metric"></div>
+        <div id="d-chart"></div>
+        <h3 style="font-size:15px;margin:16px 0 4px">Où les joueurs s'arrêtent</h3>
+        <p style="font-size:13px">Sur la période : de la visite au pass payé. La plus grosse chute montre ce qu'il faut améliorer en premier.</p>
+        <div class="funnel" id="d-funnel"></div>
+        <p class="sim" id="d-note"></p>
+      </div>
+
       <div class="card">
         <h2>Conditions de démarrage</h2>
         <div id="state"></div>
