@@ -494,3 +494,11 @@ CREATE INDEX IF NOT EXISTS transactions_de_le ON transactions (de_id, le);
 CREATE TABLE IF NOT EXISTS aptitudes (personnage_id TEXT PRIMARY KEY, ecoute INTEGER NOT NULL DEFAULT 0, force INTEGER NOT NULL DEFAULT 0, esprit INTEGER NOT NULL DEFAULT 0, maj_le INTEGER NOT NULL);
 -- 28/12 : pass énergie 30 jours (2 $)
 CREATE TABLE IF NOT EXISTS pass_energie (personnage_id TEXT PRIMARY KEY, fin INTEGER NOT NULL);
+
+-- 29/12 : tableau de bord analytics (admin). Aucun identifiant de visiteur : un simple compteur de pages vues par jour,
+-- et un jour de présence par compte connecté (pour la fidélité J1 / J7 et les joueurs actifs du jour).
+CREATE TABLE IF NOT EXISTS vues_jour (jour TEXT NOT NULL, page TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (jour, page));
+CREATE TABLE IF NOT EXISTS presences (compte_id TEXT NOT NULL, jour TEXT NOT NULL, PRIMARY KEY (compte_id, jour));
+CREATE INDEX IF NOT EXISTS presences_jour ON presences (jour);
+CREATE INDEX IF NOT EXISTS comptes_cree_le ON comptes (cree_le);
+CREATE INDEX IF NOT EXISTS depots_le ON depots (le);

@@ -1,6 +1,6 @@
 // Naître à Kinshasa : espace administrateur (conditions de démarrage, parents fondateurs, investisseurs).
 import { launchDemo } from "./lancement-demo.js";
-import { OFFERS, COMPANY_TYPES, SETTINGS, AD_SPOTS, adPrice, cannotCreateAd, COMMUNES, AD_COLORS, cannotCreateCommunique, INSTITUTIONS, PUBLIC_COMPANIES, cannotAddLogo, logoPrice } from "../server/src/life.js";
+import { BIRTH_USD, ADMIN_FEE_USD, OFFERS, COMPANY_TYPES, SETTINGS, AD_SPOTS, adPrice, cannotCreateAd, COMMUNES, AD_COLORS, cannotCreateCommunique, INSTITUTIONS, PUBLIC_COMPANIES, cannotAddLogo, logoPrice } from "../server/src/life.js";
 
 const API = (window.TWO_LIFE_API || "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -52,7 +52,7 @@ function render(e) {
   renderObserve(e.observer || demoObserve());
   const B = e.naissances || { n: 0, usd: 0, fraisAdmin: 0, parents: 0 };
   $("n-births").textContent = B.n;
-  $("births").innerHTML = `<p style="font-size:14px">Chaque naissance coûte 15 $ : <b>5 $ pour l'administrateur</b> (faire vivre le jeu) et 10 $ (50 e-makuta) confiés aux parents de l'enfant.</p>
+  $("births").innerHTML = `<p style="font-size:14px">Chaque naissance coûte ${BIRTH_USD} $ : <b>${ADMIN_FEE_USD} $ pour l'administrateur</b> (faire vivre le jeu) et ${BIRTH_USD - ADMIN_FEE_USD} $ confiés au personnage.</p>
     <div class="cond"><div class="need">Part administrateur <b>${B.fraisAdmin.toLocaleString("fr-FR")} $</b></div><small class="wait-badge">simulé</small></div>
     <div class="cond"><div class="need">Confié aux parents <b>${B.parents.toLocaleString("fr-FR")} $</b></div><small class="wait-badge">simulé</small></div>`;
   $("n-parents").textContent = e.parents.length; $("n-inv").textContent = e.investisseurs.length;
@@ -236,7 +236,57 @@ $("pubs").addEventListener("click", async e => {
     loadPubs();
   } catch (err) { toast(err.message); }
 });
-const load = async () => { try { const e = await call("/api/admin/etat"); render(e); renderBeta(API ? e.beta : demoBeta()); renderSupport(API ? e.support : demoSup.get()); show(true); loadPubs().catch(() => {}); loadComs().catch(() => {}); loadLogos().catch(() => {}); } catch (err) { show(false); } };
+
+// 29/12 : tableau de bord analytics (visiteurs, nouveaux joueurs, fidélité, pass, argent)
+const nf = n => n == null ? "–" : Number(n).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+const METRICS = [
+  { id: "vues", label: "Pages vues" }, { id: "comptes", label: "Nouveaux comptes" }, { id: "actifs", label: "Joueurs actifs" },
+  { id: "pass", label: "Pass payés" }, { id: "usd", label: "Argent encaissé ($)" },
+];
+let dashJours = 30, dashMetric = "comptes", dashData = null;
+function demoStats(n) {
+  const serie = Array.from({ length: n }, (_, i) => { const t = Date.now() - (n - 1 - i) * 864e5, w = 1 + i / n;
+    return { jour: new Date(t + 36e5).toISOString().slice(0, 10), vues: Math.round((40 + 25 * Math.sin(i / 2)) * w), comptes: Math.round((3 + 2 * Math.sin(i)) * w), actifs: Math.round((8 + i / 3) * w), pass: i % 3 ? 0 : 1, usd: i % 2 ? 5 : 0 }; });
+  const sum = k => serie.reduce((a, r) => a + r[k], 0);
+  return { demo: true, jours: n, serie, totaux: { comptes: 120, vivants: 98, passActifs: 14 }, periode: { vues: sum("vues"), comptes: sum("comptes"), pass: sum("pass"), usd: sum("usd"), actifsMoyen: Math.round(sum("actifs") / n) },
+    fidelite: { j1: 42, base1: 60, j7: 18, base7: 40 }, entonnoir: [{ etape: "Pages vues", n: sum("vues") }, { etape: "Comptes créés", n: sum("comptes") }, { etape: "Ont dépensé dans le jeu", n: Math.round(sum("comptes") * .6) }, { etape: "Ont payé le pass", n: sum("pass") }], revenuParJoueur: 0.8 };
+}
+function renderChart(d) {
+  const m = METRICS.find(x => x.id === dashMetric), vals = d.serie.map(r => r[m.id]), max = Math.max(1, ...vals);
+  const W = 600, H = 180, L = 30, B = 22, T = 8, bw = (W - L) / vals.length, step = Math.ceil(vals.length / 7);
+  const nice = max <= 5 ? max : Math.ceil(max / 5) * 5, y = v => T + (H - T - B) * (1 - v / nice);
+  const fmtD = j => { const [, mo, da] = j.split("-"); return `${+da}/${+mo}`; };
+  $("d-chart").innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.label)} par jour, maximum ${nf(max)}">
+    <line x1="${L}" x2="${W}" y1="${y(0)}" y2="${y(0)}"/><line x1="${L}" x2="${W}" y1="${y(nice)}" y2="${y(nice)}" stroke-dasharray="3 4"/>
+    <text x="${L - 4}" y="${y(nice) + 3}" text-anchor="end">${nf(nice)}</text><text x="${L - 4}" y="${y(0) + 3}" text-anchor="end">0</text>
+    ${d.serie.map((r, i) => `<rect class="b" x="${L + i * bw + bw * .15}" y="${y(r[m.id])}" width="${bw * .7}" height="${Math.max(0, y(0) - y(r[m.id]))}" rx="2"><title>${fmtD(r.jour)} : ${nf(r[m.id])} ${esc(m.label.toLowerCase())}</title></rect>`
+      + (i % step === 0 ? `<text x="${L + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${fmtD(r.jour)}</text>` : "")).join("")}</svg>`;
+}
+function renderDash(d) {
+  dashData = d;
+  const P = d.periode, F = d.fidelite, Tt = d.totaux;
+  const k = (v, l, sub) => `<div class="kpi"><b>${v}</b><span>${l}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+  $("d-kpis").innerHTML = k(nf(P.vues), "Pages vues", `sur ${d.jours} jours`) + k(nf(P.comptes), "Nouveaux comptes", `${nf(Tt.comptes)} au total`)
+    + k(nf(P.actifsMoyen), "Joueurs actifs par jour", "en moyenne")
+    + k(F.j1 == null ? "–" : nf(F.j1) + " %", "Reviennent le lendemain (J1)", F.base1 ? `sur ${nf(F.base1)} nouveaux` : "pas encore assez de joueurs")
+    + k(F.j7 == null ? "–" : nf(F.j7) + " %", "Reviennent 7 jours après (J7)", F.base7 ? `sur ${nf(F.base7)} nouveaux` : "pas encore assez de joueurs")
+    + k(nf(Tt.passActifs), "Pass mensuels actifs", `${nf(P.pass)} payés sur la période`)
+    + k(nf(P.usd) + " $", "Argent encaissé", `${nf(d.revenuParJoueur)} $ par nouveau joueur`);
+  $("d-metric").innerHTML = METRICS.map(m => `<button type="button" data-m="${m.id}" aria-pressed="${m.id === dashMetric}">${m.label}</button>`).join("");
+  renderChart(d);
+  const top = Math.max(1, ...d.entonnoir.map(e => e.n));
+  $("d-funnel").innerHTML = d.entonnoir.map((e, i) => { const prev = i ? d.entonnoir[i - 1].n : 0, r = i && prev && e.n <= prev ? Math.round(e.n / prev * 100) : null;
+    return `<div class="f"><span>${esc(e.etape)}</span><i style="width:${Math.max(1, e.n / top * 100)}%"></i><b>${nf(e.n)}${r != null ? ` <small style="color:var(--muted);font-weight:400">(${r} %)</small>` : ""}</b></div>`; }).join("");
+  $("d-note").textContent = d.demo ? "Démo : chiffres d'exemple. En ligne, ce sont les vrais chiffres du jeu."
+    : "Les pages vues ne comptent que les visiteurs qui ont accepté la mesure d'audience. L'argent encaissé reste simulé tant que le paiement réel n'est pas branché.";
+}
+async function loadDash() {
+  document.querySelectorAll("#d-period [data-j]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.j === dashJours)));
+  try { renderDash(API ? await call("/api/admin/stats?jours=" + dashJours) : demoStats(dashJours)); } catch (err) { $("d-kpis").innerHTML = `<p>${esc(err.message)}</p>`; }
+}
+$("d-period").addEventListener("click", e => { const b = e.target.closest("[data-j]"); if (b) { dashJours = +b.dataset.j; loadDash(); } });
+$("d-metric").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b && dashData) { dashMetric = b.dataset.m; renderDash(dashData); } });
+const load = async () => { try { const e = await call("/api/admin/etat"); render(e); renderBeta(API ? e.beta : demoBeta()); renderSupport(API ? e.support : demoSup.get()); show(true); loadDash(); loadPubs().catch(() => {}); loadComs().catch(() => {}); loadLogos().catch(() => {}); } catch (err) { show(false); } };
 
 $("f-login").onsubmit = async ev => {
   ev.preventDefault(); $("login-err").textContent = "";

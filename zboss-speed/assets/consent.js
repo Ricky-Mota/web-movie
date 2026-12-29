@@ -1,12 +1,21 @@
 // Naître à Kinshasa : bandeau de consentement pour la mesure d'audience (audit 2026-12-27).
 // Rien n'est mesuré avant un « Accepter ». Le choix est gardé 6 mois dans ce navigateur, et peut être changé
 // à tout moment avec un lien qui porte l'attribut data-consent-open (pied de page).
-// Outil : Cloudflare Web Analytics (sans cookie). Il ne se charge que si window.ZBOSS_ANALYTICS_TOKEN est rempli (config.js).
+// Outils : Cloudflare Web Analytics (sans cookie) et le compteur anonyme de pages vues du jeu (/api/vue). Il ne se charge que si window.ZBOSS_ANALYTICS_TOKEN est rempli (config.js).
 (function () {
   const KEY = "naitre_consent", SIX_MONTHS = 182 * 864e5;
   const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); return v && Date.now() - v.le < SIX_MONTHS ? v : null; } catch (e) { return null; } };
   const save = ok => { try { localStorage.setItem(KEY, JSON.stringify({ mesure: !!ok, le: Date.now() })); } catch (e) { } };
+  // compteur de pages vues du jeu (tableau de bord de l'admin) : anonyme, une ligne par jour et par page, seulement après « Accepter »
+  let counted = false;
+  function count() {
+    const api = (window.TWO_LIFE_API || "").replace(/\/$/, ""), f = location.pathname.split("/").pop() || "index.html";
+    const page = { "index.html": "accueil", "": "accueil", "jouer.html": "jouer", "vie.html": "vie", "celebrites.html": "accueil" }[f];
+    if (counted || !api || !page) return; counted = true;
+    fetch(api + "/api/vue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page }), keepalive: true }).catch(() => { });
+  }
   function load() {
+    count();
     const token = window.ZBOSS_ANALYTICS_TOKEN;
     if (!token || document.getElementById("cf-beacon")) return;
     const s = document.createElement("script");
