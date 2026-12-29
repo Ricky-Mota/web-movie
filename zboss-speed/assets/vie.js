@@ -2,7 +2,7 @@
 // simule la même vie dans le navigateur (mode démo).
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity, needsAt, newIdentity, BIRTH_GIFT,
-  SHOP, homeConso, cannotBuy, ownVehicle, opportunities, BIKE_ENERGY, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, WITHDRAW_FEE, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, DAY, TUTORIAL_SEEN, TUTORIAL_REWARD, tutorialView, missionsView, missionOfPath, MISSION_DAY_REWARD, MISSION_WEEK_REWARD, walletInfo, birthShiftMs, shopView, familyOf, JOBS, payFor, cannotWork, workView, SHIFT_ENERGY, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, STUDY_ENERGY, SUPPORT_PER_DAY, HOST_MIN_AGE, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, TRAFFIC_TICKETS, trafficTicket, permitStatus, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, resultLine, OPERATORS, RECHARGES, CALL, stateView, supportDue, unpaidEffect, familyShare, FIRST_NAMES,
+  SHOP, homeConso, cannotBuy, ownVehicle, opportunities, BIKE_ENERGY, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, WITHDRAW_FEE, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, ENERGY_PASS, APTITUDES, DAY, TUTORIAL_SEEN, TUTORIAL_REWARD, tutorialView, missionsView, missionOfPath, MISSION_DAY_REWARD, MISSION_WEEK_REWARD, ZANDOBOSS_LESSONS, zandobossView, lessonOf, gradeLesson, nextReview, walletInfo, birthShiftMs, shopView, familyOf, JOBS, payFor, cannotWork, workView, SHIFT_ENERGY, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, STUDY_ENERGY, SUPPORT_PER_DAY, HOST_MIN_AGE, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, TRAFFIC_TICKETS, trafficTicket, permitStatus, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, resultLine, OPERATORS, RECHARGES, CALL, stateView, supportDue, unpaidEffect, familyShare, FIRST_NAMES,
   describeAction, ORDER_DONE, ORDERS, ORDERS_PER_DAY, ORDERS_CHECK_MS, dayKey, ordersToRun, cannotGiveOrder,
   VOTER_MIN_AGE, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, MARRY_MIN_AGE, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEvent, eventMoney, lifeAlbum, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, BAIL, PRISON_HOURS, RECIDIVE, policeView, applySettings, food, drawEntry, classOfWealth, classLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard,
   PAY_METHODS, cannotDeposit, cannotWithdraw, maskPhone, withdrawUsd, COMMUNES, communeView, ROLES, drawRole, roleOf,
@@ -79,6 +79,7 @@ const demo = {
     d.tuto = d.tuto || { cree_le: Date.now(), vus: "[]" };   // 29/12 : tutoriel (démo)
     v.tutoriel = tutorialView(d.tuto, { manger: !!(d.apt || d.aMange), objectif: (d.objectifs || []).length > 0 });
     const mj = d.missionsJour && d.missionsJour.jour === dayKey() ? d.missionsJour.ids : [];   // 29/12 : missions du jour (démo)
+    v.zandoboss = zandobossView(d.zandoboss || []);   // 29/12 : centre Zandoboss (démo)
     v.missions = missionsView(d.perso.id || "demo", ageYears(d.perso.neLe), mj, d.missionsRecus || []);
     return v;
   },
@@ -768,6 +769,15 @@ const demo = {
       } else if (TUTORIAL_SEEN.includes(body.etape) && !vus.includes(body.etape)) t.vus = JSON.stringify([...vus, body.etape]);
       store.set(LS_DEMO, d); return this.view(d);
     }
+    if (path === "/api/zandoboss") {   // 29/12 : centre de formation Zandoboss (démo, mêmes règles)
+      const L = lessonOf(String(body.lecon || "")); if (!L) throw new Error("Cette leçon n'est pas encore ouverte.");
+      if (!Array.isArray(body.reponses) || body.reponses.length !== L.quiz.length) throw new Error("Réponds à toutes les questions.");
+      const g = gradeLesson(L, body.reponses), now = Date.now(); d.zandoboss = d.zandoboss || [];
+      const row = d.zandoboss.find(r => r.lecon_id === L.id); let change = false, revision = false;
+      if (g.reussi && !row) { d.zandoboss.push({ lecon_id: L.id, reussie_le: now, niveau: 0, revision_due: nextReview(0, now) }); change = true; }
+      else if (g.reussi && row && now >= row.revision_due) { row.niveau = (row.niveau || 0) + 1; row.revision_due = nextReview(row.niveau, now); change = revision = true; }
+      store.set(LS_DEMO, d); return { resultat: { ...g, change, revision, lecon: L.id }, ...this.view(d) };
+    }
     if (path === "/api/missions") {   // 29/12 : missions du jour et de la semaine (démo)
       const M = this.view(d).missions, semaine = body.action === "semaine", R = semaine ? MISSION_WEEK_REWARD : MISSION_DAY_REWARD;
       if (semaine ? M.semaine.recue : M.jourRecu) throw new Error("Récompense déjà reçue.");
@@ -1032,7 +1042,7 @@ function render(v) {
   ] : []).concat([["Joueur", v.compte.pseudo], ["Né le", new Date(p.neLe).toLocaleDateString("fr-FR")]])
     .map(([a, b]) => `<div class="row"><span>${a}</span><span style="text-align:right">${b}</span></div>`).join("")
     + (v.demo ? `<button class="mini" id="b-demo-die" type="button" style="margin-top:12px">💀 Simuler la mort (démo)</button>` : "");
-  renderTuto(v); renderMissions(v); renderNight(v); renderThought(v); renderNeighbors(v); renderJournal(); renderGoals(v); renderStars(); renderTrain(v); renderFoot(); renderDash(v); renderCouple(v); renderCity(v);
+  renderTuto(v); renderMissions(v); renderZandoboss(v); renderNight(v); renderThought(v); renderNeighbors(v); renderJournal(); renderGoals(v); renderStars(); renderTrain(v); renderFoot(); renderDash(v); renderCouple(v); renderCity(v);
   renderShop(v); renderWallet(v); renderWork(v); renderSchool(v); renderKids(v); renderCompanies(v); renderTravel(v); renderState(v); renderTips(v); renderOrders(v); renderMoves(v);
   if (!render.hashDone && ["#moves", "#nuit", "#orders", "#voisins", "#journal"].includes(location.hash)) { render.hashDone = true; setTimeout(() => goTo(location.hash.slice(1)), 300); }
   portrait(p);
@@ -1609,6 +1619,51 @@ $("nuit-card").addEventListener("click", e => {
 });
 // ---- vie sociale : le journal de Kinshasa
 let journalTab = "commune", journalData = null;
+// ---- 29/12 : centre de formation Zandoboss : leçon courte, quiz de mémoire, correction tout de suite, révision espacée
+let zb = null;   // leçon en cours : { id, page, reponses, resultat }
+function renderZandoboss(v) {
+  const Z = v.zandoboss, box = $("zandoboss-card");
+  if (!Z || v.mort || (v.tutoriel && v.tutoriel.actif)) { box.hidden = true; return; }
+  box.hidden = false;
+  const head = `<div class="need">🤝 Complicité avec ton personnage : <b>${Z.complicite}</b> sur 100<div class="bar"><i style="width:${Z.complicite}%"></i></div></div>`;
+  if (zb) { $("zandoboss").innerHTML = head + zbLesson(); return; }
+  const btn = l => !l.ouverte ? `<span class="ok-tag" style="color:var(--muted)">Bientôt</span>`
+    : !l.acquise ? `<button class="mini fill" data-zb="${l.id}" type="button">${l.gratuite ? "Commencer (gratuit)" : "Commencer"}</button>`
+    : l.revision.aFaire ? `<button class="mini fill" data-zb="${l.id}" type="button">Réviser</button>`
+    : `<span class="ok-tag">Acquise · révision dans ${l.revision.jours} j</span>`;
+  const row = l => `<li class="${l.acquise ? "done-zb" : !l.ouverte ? "zb-off" : "next"}"><span class="sw" aria-hidden="true">${l.acquise ? "🎓" : l.ouverte ? "📖" : "🔒"}</span>
+    <span class="t"><b>${l.num}. ${esc(l.titre)}</b><small>${esc(l.apprend)} · ${esc(l.effet)}${l.acquise && l.valeur < 10 ? ` · à réviser : vaut ${l.valeur} sur 10` : ""}</small></span>${btn(l)}</li>`;
+  const open = Z.lecons.filter(l => l.ouverte), soon = Z.lecons.filter(l => !l.ouverte);
+  $("zandoboss").innerHTML = head + `<ol class="tuto-steps">${open.map(row).join("")}</ol>`
+    + `<details class="zb-soon"><summary>Les ${soon.length} prochaines leçons</summary><ol class="tuto-steps">${soon.map(row).join("")}</ol></details>`;
+}
+function zbLesson() {
+  const L = ZANDOBOSS_LESSONS.find(l => l.id === zb.id), n = L.pages.length;
+  if (zb.page < n) { const P = L.pages[zb.page];
+    return `<div class="zb-page"><small>Leçon ${L.num} · page ${zb.page + 1} sur ${n}</small><h3>${esc(P.titre)}</h3><p>${esc(P.texte)}</p>
+      <div class="zb-nav"><button class="btn ghost" data-zbnav="quitter" type="button">Quitter</button><button class="btn" data-zbnav="suivant" type="button">${zb.page + 1 < n ? "Suivant" : "Passer au quiz"}</button></div></div>`; }
+  const R = zb.resultat;
+  return `<div class="zb-page"><small>Quiz · réponds de mémoire</small>` + L.quiz.map((x, i) => `<fieldset class="zb-q"><legend>${i + 1}. ${esc(x.q)}</legend>${x.choix.map((c, k) => `<label class="${R ? (k === x.bonne ? "zb-ok" : zb.reponses[i] === k ? "zb-ko" : "") : ""}"><input type="radio" name="zbq${i}" value="${k}" ${zb.reponses[i] === k ? "checked" : ""} ${R ? "disabled" : ""}> ${esc(c)}</label>`).join("")}</fieldset>`).join("")
+    + (R ? `<p class="zb-res ${R.reussi ? "ok" : "ko"}">${R.reussi ? "✅" : "❌"} ${R.score} bonne${R.score > 1 ? "s" : ""} réponse${R.score > 1 ? "s" : ""} sur ${R.total}. ${R.reussi ? (R.change ? (R.revision ? "Révision réussie : la leçon garde toute sa valeur." : "Leçon acquise pour toujours : Complicité +10.") : "Bien joué ! La leçon est déjà acquise.") : "Il en faut 3 sur 4. Relis la leçon et réessaie."}</p>
+      <div class="zb-nav">${R.reussi ? "" : `<button class="btn ghost" data-zbnav="relire" type="button">Relire la leçon</button>`}<button class="btn" data-zbnav="fin" type="button">${R.reussi ? "Terminer" : "Fermer"}</button></div>`
+      : `<div class="zb-nav"><button class="btn ghost" data-zbnav="quitter" type="button">Quitter</button><button class="btn" data-zbnav="valider" type="button">Valider mes réponses</button></div>`) + `</div>`;
+}
+$("zandoboss-card").addEventListener("change", e => { const m = /^zbq(\d+)$/.exec(e.target.name || ""); if (m && zb) zb.reponses[Number(m[1])] = Number(e.target.value); });
+$("zandoboss-card").addEventListener("click", async e => {
+  const b = e.target.closest("[data-zb]"); if (b) { zb = { id: b.dataset.zb, page: 0, reponses: [], resultat: null }; renderZandoboss(state); goTo("zandoboss"); return; }
+  const nav = e.target.closest("[data-zbnav]"); if (!nav || !zb) return;
+  const k = nav.dataset.zbnav, L = ZANDOBOSS_LESSONS.find(l => l.id === zb.id);
+  if (k === "quitter" || k === "fin") zb = null;
+  else if (k === "suivant") zb.page++;
+  else if (k === "relire") zb = { id: zb.id, page: 0, reponses: [], resultat: null };
+  else if (k === "valider") {
+    if (L.quiz.some((_, i) => zb.reponses[i] == null)) return toast("Réponds à toutes les questions.");
+    nav.disabled = true;
+    try { const r = await call("/api/zandoboss", { lecon: zb.id, reponses: zb.reponses }); const keep = zb; render(r); zb = { ...keep, resultat: r.resultat }; }
+    catch (er) { nav.disabled = false; return toast(er.message); }
+  }
+  renderZandoboss(state);
+});
 // ---- 29/12 : missions du jour (3 par jour) et de la semaine (5 jours réussis)
 function renderMissions(v) {
   const M = v.missions, box = $("missions-card");

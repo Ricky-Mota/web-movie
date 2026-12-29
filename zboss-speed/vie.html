@@ -143,6 +143,16 @@
     .tuto-steps .mini { flex-shrink: 0; min-height: 40px; } .ok-tag { font-size: 12px; color: var(--ok); flex-shrink: 0; }
     .tuto-foot { font-size: 13px; margin: 12px 0 0; } .tuto-prize { animation: tutoPulse 1.6s ease-in-out infinite; }
     @keyframes tutoPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(242,163,58,.5); } 50% { box-shadow: 0 0 0 8px rgba(242,163,58,0); } }
+    .card.zandoboss { border-color: rgba(242,163,58,.35); }
+    .tuto-steps li.zb-off { opacity: .55; } .tuto-steps li.done-zb .t b { color: var(--text); }
+    .zb-soon { margin-top: 10px; font-size: 13.5px; } .zb-soon summary { cursor: pointer; color: var(--muted); padding: 6px 0; min-height: 32px; }
+    .zb-page { margin-top: 12px; } .zb-page small { color: var(--muted); font-size: 12.5px; } .zb-page h3 { margin: 6px 0 8px; font-size: 18px; } .zb-page p { font-size: 15px; line-height: 1.55; margin: 0; }
+    .zb-nav { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; } .zb-nav .btn { width: auto; flex: 1; margin-top: 0; min-height: 48px; } .zb-nav .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+    .zb-q { border: 1px solid var(--line); border-radius: 12px; margin: 10px 0 0; padding: 8px 12px 10px; } .zb-q legend { font-weight: 600; font-size: 14.5px; padding: 0 4px; }
+    .zb-q label { display: flex; gap: 8px; align-items: center; padding: 7px 8px; border-radius: 8px; font-size: 14px; cursor: pointer; min-height: 40px; }
+    .zb-q input[type=radio] { width: 20px; height: 20px; margin: 0; padding: 0; flex: 0 0 20px; min-height: 0; accent-color: var(--accent); } .zb-q label { justify-content: flex-start; text-align: left; }
+    .zb-q label.zb-ok { background: rgba(79,197,138,.16); } .zb-q label.zb-ko { background: rgba(229,72,77,.16); }
+    .zb-res { margin-top: 12px !important; font-weight: 600; } .zb-res.ok { color: var(--ok); } .zb-res.ko { color: var(--bad); }
     .card.missions { border-color: rgba(79,197,138,.45); }
     .mis-week { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid var(--line); font-size: 13.5px; }
     .mis-week .bar { margin-top: 6px; background: rgba(255,255,255,.08); }
@@ -218,6 +228,11 @@
         <h2>📅 Missions du jour</h2>
         <p style="font-size:14px;margin:0 0 10px">3 nouvelles missions chaque jour à minuit (heure de Kinshasa). Ton personnage peut aussi les faire grâce à tes consignes.</p>
         <div id="missions"></div>
+      </div>
+      <div class="card zandoboss" id="zandoboss-card" hidden>
+        <h2>🏫 Centre de formation Zandoboss</h2>
+        <p style="font-size:14px;margin:0 0 10px">Des leçons de 3 minutes pour toi, le joueur. Un petit quiz de mémoire, puis une révision quelques jours plus tard. Chaque leçon réussie renforce ta complicité avec ton personnage.</p>
+        <div id="zandoboss"></div>
       </div>
 
       <div class="card" id="pensee-card" hidden>

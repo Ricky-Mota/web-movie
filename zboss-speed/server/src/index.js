@@ -2,7 +2,7 @@
 // Le serveur est l'arbitre : il décide de l'âge, des talents et de l'argent ; le téléphone ne fait qu'afficher.
 import {
   ageYears, stageOf, STAGES, realMsUntil, TALENTS, ACTIVITIES, rng, drawTalents, doActivity,
-  needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, moneySummary, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, TUTORIAL, TUTORIAL_SEEN, TUTORIAL_REWARD, tutorialView, missionsView, missionOfPath, MISSION_DAY_REWARD, MISSION_WEEK_REWARD, weekKey, ENERGY_PASS, APTITUDES, passBlocked, passGraceEnd, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
+  needsAt, newIdentity, BIRTH_GIFT, BIRTH_USD, ADMIN_FEE_USD, NEGLECT_STEAL_AGE, neglectStealChance, NEGLECT_DANGER_DAYS, NEGLECT_DANGER_HEALTH, splitEstate, deathCause, familyShareRate, REP, REP_BAD, REP_GOOD, repLabel, repDiscount, DOT_MAKUTA, cannotMarry, STREET_JOBS, cannotStreetJob, RENT, rentOf, houseOf, rentDue, HOUSING_MIN_AGE, SALE_TAX, LIFE_EVENTS, EVENT_EVERY_H, drawEntry, classOfWealth, classLabel, eduLabel, MATURITY_GAIN, BIG_DECISIONS, cannotDecide, dashboard, SETTINGS, SET, applySettings, food, drawEvent, eventMoney, lifeAlbum, SHOP, cannotBuy, OFFERS, USD_TO_MAKUTA, USD_UNITS, fmtMakuta, moneySummary, moneyIn, aptitudesAt, aptitudesAfterMeal, energyPassView, TUTORIAL, TUTORIAL_SEEN, TUTORIAL_REWARD, tutorialView, missionsView, missionOfPath, zandobossView, lessonOf, gradeLesson, nextReview, MISSION_DAY_REWARD, MISSION_WEEK_REWARD, weekKey, ENERGY_PASS, APTITUDES, passBlocked, passGraceEnd, WITHDRAW_FEE, walletInfo, birthShiftMs, REAL_MONEY, shopView, familyOf, JOBS, payFor, cannotWork, workView, cannotApply, FORMATIONS, cannotEnroll, attendCourse, schoolView, SUPPORT_PER_DAY, HOST_MIN_AGE, MAX_CHILDREN, supportDue, unpaidEffect, familyShare, DAY, LAUNCH_RULES, launchStatus, canSignupBeforeLaunch, COMPANY_TYPES, cannotOpenCompany, companyName, companyView, companyAccrue, companyJob, EMPLOYEE_YIELD, RESELL_RATE, TAXI_FARE, TAXI_ENERGY, KINSHASA_QUARTIERS, OTHER_CITIES, STATE_ID, TAX, POSTS, PUBLIC_JOBS, BANKS, bankAccrue, INSURERS, CARE, careCost, ACCIDENT, injuredBlocks, accidentText, ROAD_FAULTS, roadFaultText, ELECTION_FEE, cannotRun, ELECTION_CAMPAIGN, cannotCampaignElec, electionScores, resultLine, OPERATORS, RECHARGES, CALL, stateView, ELECTION_EVERY, VOTER_MIN_AGE, electionCalendar, tally, CRIMES, catchChance, sentence, inPrison, PRISON_BLOCKED, PRISON_HOURS, BAIL, RECIDIVE, policeView,
   attemptTransaction, EMERGENCY_CARE, debtWithheld, recoveryPlan, simulatedDepositBlocked,
   describeAction, ORDER_DONE, ORDERS, ORDERS_PER_DAY, ORDERS_CHECK_MS, dayKey, ordersToRun, cannotGiveOrder,
   PAY_METHODS, cannotDeposit, cannotWithdraw, maskPhone, withdrawUsd, COMMUNES, communeView, ROLES, drawRole, roleOf,
@@ -665,6 +665,7 @@ async function loadCharacter(db, id) {
   const tuto = await db.prepare(`SELECT c.cree_le, t.vus, t.fini_le, t.passe, EXISTS (SELECT 1 FROM transactions WHERE de_id = ?1 AND motif = 'repas au maquis') AS repas
     FROM personnages p JOIN comptes c ON c.id = p.compte_id LEFT JOIN tutoriel t ON t.compte_id = c.id WHERE p.id = ?1`).bind(id).first().catch(() => null);
   const pass = await db.prepare(`SELECT fin FROM pass_energie WHERE personnage_id = ?`).bind(id).first().catch(() => null);
+  const { results: zdb } = await db.prepare(`SELECT lecon_id, reussie_le, niveau, revision_due FROM zandoboss WHERE personnage_id = ?`).bind(id).all().catch(() => ({ results: [] }));
   const jourM = dayKey(Date.now());
   const { results: misF } = await db.prepare(`SELECT mission_id FROM missions_jour WHERE personnage_id = ? AND jour = ?`).bind(id, jourM).all().catch(() => ({ results: [] }));
   const { results: misR } = await db.prepare(`SELECT cle FROM missions_bonus WHERE personnage_id = ? AND le > ?`).bind(id, Date.now() - 9 * 864e5).all().catch(() => ({ results: [] }));
@@ -701,7 +702,7 @@ async function loadCharacter(db, id) {
   const conjoint = p.conjoint_id ? await db.prepare(`SELECT p.prenom, p.nom, p.sexe, c.pseudo FROM personnages p LEFT JOIN comptes c ON c.id = p.compte_id WHERE p.id = ?`).bind(p.conjoint_id).first() : null;
   const { results: dmIn } = await db.prepare(`SELECT d.id, d.le, p.prenom, p.nom, p.sexe, c.pseudo FROM demandes_mariage d JOIN personnages p ON p.id = d.de_id LEFT JOIN comptes c ON c.id = p.compte_id WHERE d.vers_id = ? AND d.statut = 'attente' ORDER BY d.le DESC`).bind(id).all();
   const { results: dmOut } = await db.prepare(`SELECT d.id, d.le, p.prenom, p.nom, c.pseudo FROM demandes_mariage d JOIN personnages p ON p.id = d.vers_id LEFT JOIN comptes c ON c.id = p.compte_id WHERE d.de_id = ? AND d.statut = 'attente' ORDER BY d.le DESC`).bind(id).all();
-  return { missions: { faits: misF.map(r => r.mission_id), recus: misR.map(r => r.cle) }, apt, tuto, passFin: pass ? pass.fin : null, blessure, dette: dt ? dt.montant : 0, origine, flux, logement, lastStreet: lastStreet && lastStreet.le, annonces, reputation, couple: { conjoint, recues: dmIn, envoyees: dmOut }, p, tal, inv, dep, ret, gui, job, lastShift: last && last.le, enr, dip: dip.map(d => d.formation_id), ptsPermis, kids, par, sibs, ent, aVendre, offres, boss, comptes, cand, pub, elec, policiers: pol.n, casier,
+  return { zandoboss: zdb, missions: { faits: misF.map(r => r.mission_id), recus: misR.map(r => r.cle) }, apt, tuto, passFin: pass ? pass.fin : null, blessure, dette: dt ? dt.montant : 0, origine, flux, logement, lastStreet: lastStreet && lastStreet.le, annonces, reputation, couple: { conjoint, recues: dmIn, envoyees: dmOut }, p, tal, inv, dep, ret, gui, job, lastShift: last && last.le, enr, dip: dip.map(d => d.formation_id), ptsPermis, kids, par, sibs, ent, aVendre, offres, boss, comptes, cand, pub, elec, policiers: pol.n, casier,
     consignes: { jour, liste: ord.map(o => o.ordre), journal }, mouvements: mv, notifications: notif.n, fid, motsRecus, motsEnvoyes, objectifs, mandat, dus: dus.n, fin, train, campagnes };
 }
 // ce que mesurent les objectifs de vie
@@ -895,6 +896,7 @@ function view(compte, ch, now) { const v = viewBase(compte, ch, now); v.objectif
   v.aptitudes = { valeurs: aptitudesAt(ch.apt, now), liste: APTITUDES };
   v.passEnergie = energyPassView(ch.passFin, now, ch.origine && ch.origine.arrive_le);
   v.tutoriel = tutorialView(ch.tuto || {}, { manger: !!(ch.apt || (ch.tuto && ch.tuto.repas)), objectif: (ch.objectifs || []).length > 0 }, now);
+  v.zandoboss = zandobossView(ch.zandoboss || [], now);
   v.missions = missionsView(ch.p.id, ageYears(ch.p.ne_le, now), (ch.missions || {}).faits, (ch.missions || {}).recus, now);
   v.monnaies = moneyIn(ch.p.makuta);
   v.atouts = opportunities({ ids: (ch.inv || []).map(x => x.objet_id), diplomas: ch.dip || [], tenue: ch.train ? ch.train.tenue : 40, vitalite: ch.train ? ch.train.vitalite : 50, reputation: ch.reputation || 0 });
@@ -1671,6 +1673,22 @@ const worker = {
         }
         return json(h, 200, view(compte, await loadCharacter(db, p.id), now));
       }
+      // 29/12 : centre de formation Zandoboss. Le quiz est corrigé ici ; la leçon s'acquiert une fois, puis se révise.
+      if (url.pathname === "/api/zandoboss" && req.method === "POST") {
+        const L = lessonOf(String(body.lecon || ""));
+        if (!L) return fail(h, 400, "Cette leçon n'est pas encore ouverte.");
+        if (!Array.isArray(body.reponses) || body.reponses.length !== L.quiz.length) return fail(h, 400, "Réponds à toutes les questions.");
+        const g = gradeLesson(L, body.reponses), row = (ch.zandoboss || []).find(r => r.lecon_id === L.id);
+        let change = false, revision = false;
+        if (g.reussi && !row) {
+          await db.prepare(`INSERT OR IGNORE INTO zandoboss (personnage_id, lecon_id, reussie_le, score, niveau, revision_due) VALUES (?, ?, ?, ?, 0, ?)`).bind(p.id, L.id, now, g.score, nextReview(0, now)).run();
+          change = true;
+        } else if (g.reussi && row && now >= row.revision_due) {
+          await db.prepare(`UPDATE zandoboss SET niveau = niveau + 1, revision_due = ?, score = ?, essais = essais + 1 WHERE personnage_id = ? AND lecon_id = ?`).bind(nextReview((row.niveau || 0) + 1, now), g.score, p.id, L.id).run();
+          change = true; revision = true;
+        }
+        return json(h, 200, { resultat: { ...g, change, revision, lecon: L.id }, ...view(compte, await loadCharacter(db, p.id), now) });
+      }
       // 29/12 : missions du jour et de la semaine (récompenses sans argent réel)
       if (url.pathname === "/api/missions" && req.method === "POST") {
         const M = missionsView(p.id, ageYears(p.ne_le, now), (ch.missions || {}).faits, (ch.missions || {}).recus, now);
@@ -2126,7 +2144,7 @@ const worker = {
         let verdict = SET.regles_entreprises ? deja : { ok: 1, score: 1 };
         if (!verdict) {
           const objs = (ch.inv || []).map(x => x.objet_id), nc = await db.prepare(`SELECT COUNT(*) AS n FROM consignes WHERE personnage_id = ? AND jour = ?`).bind(p.id, jour).first();
-          const opp = opportunity({ tenue: ch.train ? ch.train.tenue : 50, reputation: ch.reputation || 0, edu: eduLevel(ch.dip || []), telephone: objs.includes("tel-simple"), smartphone: objs.some(x => x.startsWith("smartphone")), aptitudes: aptitudesAt(ch.apt, now) });
+          const opp = opportunity({ tenue: ch.train ? ch.train.tenue : 50, reputation: ch.reputation || 0, edu: eduLevel(ch.dip || []), telephone: objs.includes("tel-simple"), smartphone: objs.some(x => x.startsWith("smartphone")), aptitudes: aptitudesAt(ch.apt, now), complicite: zandobossView(ch.zandoboss || [], now).complicite });
           const hs = hybridSuccess(rng(strSeed(p.id + e.id + jour))(), nc ? nc.n : 0, opp.multiplicateur);
           verdict = { ok: hs.ok ? 1 : 0, score: hs.score };
           await db.prepare(`INSERT OR IGNORE INTO candidatures_emploi (personnage_id, entreprise_id, jour, ok, score) VALUES (?, ?, ?, ?, ?)`).bind(p.id, e.id, jour, verdict.ok, verdict.score).run();
