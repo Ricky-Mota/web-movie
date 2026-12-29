@@ -159,6 +159,41 @@ export function tutorialView(t = {}, facts = {}, now = Date.now()) {
   return { etapes, faits, total: etapes.length, fini, actif, pret: !fini && faits === etapes.length, recompense: TUTORIAL_REWARD };
 }
 
+// 29/12 : missions du jour (point n° 2 du game design). Chaque jour de Kinshasa, 3 missions tirées pour le personnage
+// (graine = personnage + jour, donc les mêmes toute la journée). Elles se valident par de vraies actions réussies.
+// Récompenses sans argent réel (feuille de route : un cadeau n'est jamais retirable) : réputation et énergie.
+export const MISSIONS = [
+  { id: "manger", icone: "🍲", titre: "Mange au maquis", chemins: ["/api/manger"], minAge: 0, va: "eat" },
+  { id: "activite", icone: "🎲", titre: "Fais une activité", chemins: ["/api/activite"], minAge: 0, va: "acts" },
+  { id: "consigne", icone: "📋", titre: "Donne-lui une consigne du jour", chemins: ["/api/consigne"], minAge: 0, va: "orders" },
+  { id: "travail", icone: "🛠️", titre: "Travaille : journée ou petit boulot", chemins: ["/api/travailler", "/api/petitboulot"], minAge: 10, va: "work" },
+  { id: "acheter", icone: "🛍️", titre: "Achète quelque chose à la boutique", chemins: ["/api/acheter"], minAge: 10, va: "shop" },
+  { id: "voyager", icone: "🚕", titre: "Prends un taxi vers un autre quartier", chemins: ["/api/voyager"], minAge: 14, va: "travel" },
+  { id: "banque", icone: "🏦", titre: "Mets de l'argent à la banque", chemins: ["/api/banque/deposer"], minAge: 18, va: "state" },
+];
+export const MISSIONS_PER_DAY = 3;
+export const MISSION_DAY_REWARD = { reputation: 2, energie: 20 };
+export const MISSION_WEEK_DAYS = 5;                         // missions finies 5 jours dans la semaine (lundi à dimanche)
+export const MISSION_WEEK_REWARD = { reputation: 10, energie: 50 };
+export const missionOfPath = path => MISSIONS.filter(m => m.chemins.includes(path)).map(m => m.id);
+export const weekKey = jour => { const t = Date.parse(jour + "T00:00:00Z"), dow = (new Date(t).getUTCDay() + 6) % 7; return new Date(t - dow * 864e5).toISOString().slice(0, 10); };
+export function dailyMissions(pid, jour, age = 30) {
+  let seed = 0; for (const ch of String(pid) + "|" + jour) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) >>> 0;
+  const r = rng(seed), pool = MISSIONS.filter(m => age >= m.minAge);
+  for (let i = pool.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [pool[i], pool[k]] = [pool[k], pool[i]]; }
+  return pool.slice(0, MISSIONS_PER_DAY);
+}
+// faits : ids des missions réussies aujourd'hui ; recus : clés des récompenses déjà reçues ("j:2026-12-29", "s:2026-12-28")
+export function missionsView(pid, age, faits = [], recus = [], now = Date.now()) {
+  const jour = dayKey(now), semaine = weekKey(jour);
+  const liste = dailyMissions(pid, jour, age).map(m => ({ id: m.id, icone: m.icone, titre: m.titre, va: m.va, fait: faits.includes(m.id) }));
+  const nFaits = liste.filter(m => m.fait).length, jourRecu = recus.includes("j:" + jour);
+  const joursSemaine = new Set(recus.filter(k => k.startsWith("j:") && weekKey(k.slice(2)) === semaine)).size, semaineRecue = recus.includes("s:" + semaine);
+  return { jour, liste, faits: nFaits, total: liste.length, jourPret: nFaits === liste.length && !jourRecu, jourRecu,
+    semaine: { debut: semaine, jours: joursSemaine, but: MISSION_WEEK_DAYS, prete: joursSemaine >= MISSION_WEEK_DAYS && !semaineRecue, recue: semaineRecue },
+    recompense: MISSION_DAY_REWARD, recompenseSemaine: MISSION_WEEK_REWARD };
+}
+
 export const ENERGY_PASS = { usd: 2, jours: 30, plancher: 20, bonusQuart: 3, offertJours: 30 };
 // les joueurs déjà inscrits avant la règle ont aussi leur premier mois offert, compté depuis le jour de la règle
 export const PASS_RULE_START = Date.UTC(2026, 11, 28);
@@ -1200,6 +1235,7 @@ export function describeAction(path, body = {}, r = {}) {
   const D = {
     "/api/activite": () => ["🎲", "Activité : " + nm(ACTIVITIES, body.activite)],
     "/api/manger": () => ["🍲", "A mangé au maquis"],
+    "/api/missions": () => body.action === "semaine" ? ["🏆", "A réussi ses missions de la semaine"] : ["🏅", "A réussi ses missions du jour"],
     "/api/tutoriel": () => body.action === "finir" ? ["🎓", "A fait ses premiers pas à Kinshasa (tutoriel terminé)"] : null,
     "/api/acheter": () => ["🛍️", "A acheté : " + nm(SHOP, body.objet)],
     "/api/porter": () => ["👕", "A changé de tenue : " + nm(SHOP, body.objet)],
